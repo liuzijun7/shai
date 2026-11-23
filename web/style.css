@@ -520,6 +520,13 @@ button.pc:hover:not(:disabled):not([aria-pressed="true"]) { border-color: #e4f3f
 .cxdetail .dtext { flex: 1; min-height: 0; padding: 14px 16px 0; gap: 8px; }
 .cxdetail .dtext .t-note { font-size: 15px; color: #b9d2ff; }
 .cxdetail .dtext .t-stat { color: #7cc4ff; }
+/* 对手下线的提醒 */
+.gwin { left: 500px; top: 300px; width: 600px; height: 280px; }
+.gwin .wbody { padding: 22px 30px; display: flex; flex-direction: column; gap: 12px; font-size: 17px; }
+.gwin p { margin: 0; }
+.gwin .gnote { font-size: 14.5px; line-height: 1.6; color: #cfe0ff; }
+.gwin .gnote b { color: var(--gold); }
+.gwin .row { margin-top: auto; justify-content: flex-end; gap: 8px; }
 /* 能复制的文字框 */
 .twin { left: 330px; top: 110px; width: 940px; height: 680px; }
 .twin .wbody { display: flex; flex-direction: column; padding: 16px 24px 20px; }

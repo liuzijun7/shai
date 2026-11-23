@@ -23,12 +23,12 @@ class Actions:
         reps = self.effect_repetitions(actor)
         L = self.label
 
-        if effect == "laser":
-            reps = 1                                    # 幻影对激光不起作用（本子）
+        if effect in {"laser", "xray"}:
+            reps = 1                                    # 幻影对激光（本子）、X光（雨晨 2026-11-23）不起作用
         # ----- 只和自己有关的动作 -----
         if effect == "grow_tree":
             player = self.players[actor.side]
-            gain = int(SCENES[actor.scene].get("tree_multiplier", 1))
+            gain = int(SCENES[actor.scene].get("tree_multiplier", 1)) * reps     # 幻影也让神树多长（雨晨 2026-11-23）
             player.tree = min(TREE_GROWTHS, player.tree + gain)
             self._emit("build", side=actor.side, name="通天神树", progress=player.tree, of=TREE_GROWTHS)
             self._log(f"{L(actor)}的通天神树长了{gain}次，一共{player.tree}次。"
@@ -81,7 +81,7 @@ class Actions:
             self._log(f"{L(actor)}清除了不良状态和寄生虫。")
             return
         if effect == "rebirth":
-            if actor.defeated:                          # 先被打死了：选好的浴火重生照样出，但是救不回来（等雨晨确认）
+            if actor.defeated:                          # 浴火重生现在最先生效（battle 第 4 步），一般走不到这里
                 self._log(f"{L(actor)}已经倒下，浴火重生救不回来。")
                 return
             self.cleanse(actor)
@@ -177,11 +177,7 @@ class Actions:
                 self.heal(actor, dealt, "究极吸取", over_cap=True)
             return self.after_special(actor, spec)
         if effect == "xray":
-            series = self.series_start(target)
-            for _ in range(reps):                                           # 幻影：每重复一次就再照一次
-                if self.series_over(target, series):                        # 这条命已经没了：剩下的几次不碰下一条命
-                    break
-                self.ray(actor, target, 5, "X光")                           # 扣当前体力的 1/8，累计辐射 5 次；氪屏障都挡
+            self.ray(actor, target, 5, "X光")       # 扣当前体力的 1/8，累计辐射 5 次；氪屏障、免疫辐射都挡；幻影不重复
             return
         if effect == "gamma":
             if target.has_status("无敌"):
@@ -302,8 +298,7 @@ class Actions:
         elif effect == "leave_antarctic":
             if target.scene == "南极":
                 self.set_scene(target, "地面", "被九里烧真火赶出南极")
-        elif effect == "laser":
-            self.add_radiation(target, 1, actor.side, "激光")
+        elif effect == "laser":                          # 激光没有辐射（雨晨 2026-11-23）
             if not target.defeated:
                 self.laser_seals(actor, target)
         elif effect == "foehn":
@@ -332,42 +327,69 @@ class Actions:
         self.after_special(actor, spec)
 
 
-    def laser_seals(self, actor: Fighter, target: Fighter) -> None:
-        """激光（雨晨）：出激光的人选三个要封的属性，每个和对手贼一次，赢了那个属性封 3 回合。
+    LASER_SLEEP = "昏睡"                     # 激光能选的特效里，除了封八种属性，还有“昏睡 1 回合”
 
-        激光落在出招的人自己身上的两种情况（我定的，还没问雨晨）：
-        - 被平面镜弹回来：由拿镜子的人选三个属性，和出激光的人贼，赢了封的是出激光的人；
-        - 自己对自己用：只算伤害和辐射，不封属性（没有人和他贼）。
+    def laser_seals(self, actor: Fighter, target: Fighter) -> None:
+        """激光（雨晨）：出激光的人选三个特效，每个和对手贼一次，赢了就加上。
+        能选的特效：封八种属性里的一种（封 3 回合），或者昏睡 1 回合（雨晨 2026-11-23 补的）。
+
+        激光落在出招的人自己身上的两种情况：
+        - 被平面镜弹回来：由拿镜子的人选三个特效，和出激光的人贼，赢了加在出激光的人身上（我定的，雨晨默认同意）；
+        - 自己对自己用（雨晨 2026-11-23）：自己决定加不加、加哪几个（最多三个），不用贼，直接加上。
         """
         L, picked = self.label, []
-        chooser = actor
+        chooser, own = actor, False
         if actor is target:
             mirror = getattr(self, "_reflected_by", None)
             if mirror is None:
-                self._log(f"{L(actor)}的激光打在自己身上：只算伤害和辐射，不封属性。")
-                return
-            chooser = self.fighter(mirror)
-            if chooser.defeated:
-                return
+                own = True
+            else:
+                chooser = self.fighter(mirror)
+                if chooser.defeated:
+                    return
+        label = lambda p: "昏睡 1 回合" if p == self.LASER_SLEEP else "封" + p       # noqa: E731
         for index in range(1, 4):
             options = [{"id": a, "name": "封" + a} for a in SEAL_BY_ATTRIBUTE if a not in picked]
-            picked.append(self._decide(
-                "choose", side=chooser.side, options=options,
-                reason=f"{L(actor)}的激光：{L(chooser) + '来' if chooser is not actor else ''}选第{index}个要封的属性（一共选 3 个，每个贼一次，赢了封 3 回合）")["value"])
-        self._log(f"{L(actor)}的激光要封：{'、'.join(picked)}。")
+            if self.LASER_SLEEP not in picked:
+                options.append({"id": self.LASER_SLEEP, "name": "昏睡 1 回合"})
+            if own:
+                options.insert(0, {"id": "", "name": "不再加了"})
+                reason = f"{L(actor)}对自己用激光：选第{index}个要加在自己身上的特效（最多 3 个，不用贼；不想加就选“不再加了”）"
+            else:
+                reason = (f"{L(actor)}的激光：{L(chooser) + '来' if chooser is not actor else ''}选第{index}个特效"
+                          f"（一共选 3 个，每个贼一次，赢了就加上：封属性 3 回合，或者昏睡 1 回合）")
+            value = self._decide("choose", side=chooser.side, options=options, reason=reason)["value"]
+            if not value:
+                break
+            picked.append(value)
+        if not picked:
+            self._log(f"{L(actor)}的激光打在自己身上，什么特效也没加。")
+            return
+        self._log(f"{L(actor)}的激光要加：{'、'.join(label(p) for p in picked)}。")
+        if own:
+            for effect in picked:
+                self._laser_apply(actor, target, effect)
+            return
         # 雨晨 2026-11-19：选的属性正好是对面这回合还没打出来的那一招的属性，这一个不用贼，直接封住，对面那一招憋回去。
         live = self.pending_attributes(target.side) if chooser is actor and actor is not target else set()
-        for attribute in picked:
+        for effect in picked:
             if target.defeated:
                 break
-            if attribute in live:
-                self._log(f"{attribute}正好是{L(target)}这回合那一招的属性：不用贼，直接封住。")
-                self.apply_status(target, SEAL_BY_ATTRIBUTE[attribute], 3, actor.side)
+            if effect in live:
+                self._log(f"{effect}正好是{L(target)}这回合那一招的属性：不用贼，直接封住。")
+                self._laser_apply(actor, target, effect)
                 continue
-            won = self._zei(chooser.side, target.side, "decisive", f"{L(actor)}的激光封不封得住{attribute}",
-                            {chooser.side: f"{attribute}被封 3 回合", target.side: f"{attribute}没封上"}) == chooser.side
-            if won:
-                self.apply_status(target, SEAL_BY_ATTRIBUTE[attribute], 3, actor.side)
+            question = f"{L(actor)}的激光能不能让对手昏睡" if effect == self.LASER_SLEEP else f"{L(actor)}的激光封不封得住{effect}"
+            outcome = ({chooser.side: "昏睡 1 回合", target.side: "没睡着"} if effect == self.LASER_SLEEP
+                       else {chooser.side: f"{effect}被封 3 回合", target.side: f"{effect}没封上"})
+            if self._zei(chooser.side, target.side, "decisive", question, outcome) == chooser.side:
+                self._laser_apply(actor, target, effect)
+
+    def _laser_apply(self, actor: Fighter, target: Fighter, effect: str) -> None:
+        if effect == self.LASER_SLEEP:
+            self.apply_status(target, "昏睡", 1, actor.side)
+        else:
+            self.apply_status(target, SEAL_BY_ATTRIBUTE[effect], 3, actor.side)
 
     def dispel(self, actor: Fighter, target: Fighter) -> None:
         """通灵之手（雨晨）：消掉自己身上一个坏特效，或者对手身上一个好特效，用的人自己选。"""

@@ -143,5 +143,44 @@ class BugsStayOnTheBench(unittest.TestCase):
         self.assertEqual((first.parasites["蚂蟥"].age, first.hp), (age, hp))   # 在场下不吸血、不长回合
 
 
+class AnswersOf1123(unittest.TestCase):
+    """雨晨 2026-11-23 对 28 条清单的回答。"""
+
+    def test_radiation_immune_takes_no_hp_from_rays(self):
+        b = Battle(["武圣"], ["纵目青铜怪"], seed=1, true_body=False)
+        src, foe = b.fighter("A"), b.fighter("B")
+        hp = foe.hp
+        b.ray(src, foe, 5, "X光")
+        b.beta_ray(src, foe)
+        self.assertEqual((foe.hp, foe.radiation), (hp, 0))
+
+    def test_shield_takes_the_eighth_but_radiation_still_counts(self):
+        b = Battle(["武圣"], ["巫师"], seed=1, true_body=False)
+        src, foe = b.fighter("A"), b.fighter("B")
+        hp, shield = foe.hp, foe.shield
+        b.ray(src, foe, 5, "X光")
+        self.assertEqual((foe.hp, foe.shield, foe.radiation), (hp, shield - hp // 8, 5))
+
+    def test_switching_out_clears_good_statuses_too(self):
+        b = Battle(["欧阳修", "武圣"], ["饕餮"], seed=1, true_body=False)
+        first = b.fighter("A")
+        b.apply_status(first, "狂龙", 3, "A", force_body=True)
+        b.apply_status(first, "无敌", 3, "A", force_body=True)
+        play(b, "switch:1", "d1")
+        self.assertEqual(b.players["A"].team[0].statuses, {})
+
+    def test_tree_grows_with_phantom(self):
+        b = Battle(["巫师"], ["饕餮"], seed=1, true_body=False)        # 巫师幻影 4
+        play(b, "x21", "d1")                                           # 4 级幻影：每回合一个招算 5 个招
+        self.assertEqual(b.players["A"].tree, 5)
+
+    def test_all_inner_characters_lose_both_floating_skills(self):
+        from shai.data import CHARACTERS
+        for c in CHARACTERS.values():
+            self.assertFalse("轻于鸿毛" in c["inner"] and "重于泰山" in c["inner"], c["name"])
+        pharaoh = next(c for c in CHARACTERS.values() if c["name"] == "埃及法老")
+        self.assertNotIn("轻于鸿毛", pharaoh["inner"])
+
+
 if __name__ == "__main__":
     unittest.main()

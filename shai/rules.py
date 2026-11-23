@@ -418,6 +418,9 @@ class Rules:
         对手有氪屏障时两样都不扣。伽马射线不走这里（它挡不住，见 forms.gamma_ray）。"""
         if target.defeated:
             return
+        if "免疫辐射" in self.traits(target):              # 雨晨 2026-11-23：免疫辐射的人体力也不扣
+            self._log(f"{self.label(target)}免疫辐射，{reason}对他无效。")
+            return
         if target.has_status("氪"):
             self._log(f"{self.label(target)}有氪屏障，{reason}对他无效。")
             return

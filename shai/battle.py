@@ -202,7 +202,7 @@ class Battle(Rules, Actions, TurnStart, Forms):
             result.append({
                 "id": f"switch:{index}", "name": f"换上{other.name}", "attributes": (), "damage": 0,
                 "statuses": (), "defense": None, "distance": 0, "target": "self", "effect": "switch",
-                "description": "换人占用这个回合的出招，比所有的招都先生效。", "character": None,
+                "description": "换人占用这个回合的出招，比所有的招都先生效。换下场的人物身上的状态全部清掉，虫子留着。", "character": None,
                 "action_kind": "switch", "switch_to": index, "tier": TIER_SWITCH,
                 "legal": blocked_all is None, "reason": blocked_all or "",
             })
@@ -558,7 +558,7 @@ class Battle(Rules, Actions, TurnStart, Forms):
 
         # 0. 两边出了同一个打对手的招：直接抵消，不用贼（雨晨 2026-11-19）。
         #    “同一个招”按名字算（龙王自己的台风和谁都能用的台风算同一个）。
-        #    抵消了就当两边都没出：不花东西，神技不算用掉，特技也不封喉（这三条是我定的）。
+        #    抵消了：不花东西，特技也不封喉；神技算用掉（雨晨 2026-11-23）。
         #    打自己的不算；各管各的动作（防御、收集、学内功、换人、给自己加状态）也不算。
         clash = specs["A"]["name"] == specs["B"]["name"] and all(
             specs[side]["action_kind"] == "skill" and self._hits_foe(specs[side]) and not entries[side].get("on_self")
@@ -566,6 +566,10 @@ class Battle(Rules, Actions, TurnStart, Forms):
         if clash:
             self._emit("clash", skill=specs["A"]["name"])
             self._log(f"两边出的都是【{specs['A']['name']}】：直接抵消，谁也没打到谁。")
+            for side in SIDES:
+                fighter = self.fighter(side)
+                if "神技" in specs[side]["attributes"] and not self._shen_unlimited(fighter, specs[side]):
+                    fighter.used_shen.add(specs[side]["id"])
 
         # 1. 范仲淹的换人最先生效，然后是普通换人
         void: dict[str, str] = {}               # 人物被换走以后，原来选的招出不了的一方
@@ -609,7 +613,14 @@ class Battle(Rules, Actions, TurnStart, Forms):
             # 雨晨 2026-11-19：同一档里，一边的招会封住对面这一招的属性（比如摄魂大法封魔法，对面正好出魔法的招），
             # 不用贼，封的那一边先出手，对面那一招直接憋回去。两边互相都能封住对方的话，还是贼一次。
             sealer = [side for side in acting if self._would_seal(side, specs, entries)]
-            if tiers[0] == tiers[1] and len(sealer) == 1:
+            # 雨晨 2026-11-23：浴火重生不管对面出什么都最先生效（体力回满、这回合无敌），除非被憋神技憋回去（上面第 2 步）。
+            rebirth = [side for side in acting if specs[side]["effect"] == "rebirth"]
+            if len(rebirth) == 1:
+                order = [rebirth[0], self.other(rebirth[0])]
+                self._log(f"{self.label(self.fighter(rebirth[0]))}的【浴火重生】最先生效。")
+            elif len(rebirth) == 2:
+                order = acting
+            elif tiers[0] == tiers[1] and len(sealer) == 1:
                 order = [sealer[0], self.other(sealer[0])]
                 self._log(f"{self.label(self.fighter(sealer[0]))}的【{specs[sealer[0]]['name']}】会封住对面这一招，同一档不用贼，{sealer[0]}先出手。")
             elif tiers[0] == tiers[1]:
@@ -709,8 +720,7 @@ class Battle(Rules, Actions, TurnStart, Forms):
     def _switch(self, side: str, index: int, voluntary: bool) -> None:
         player = self.players[side]
         old, new = player.fighter, player.team[index]
-        for name in [n for n in old.statuses if n not in SELF_BUFFS and n != "无敌"]:
-            old.statuses.pop(name, None)       # 下场时不良特效消失
+        old.statuses.clear()                   # 下场时所有状态都清掉，好状态和无敌也一样（雨晨 2026-11-23：“哪有这么好的事”）
         # 虫子换下场也都还在（雨晨 2026-11-22，原来只有寄生种子留着）。在场下的时候虫子停住：不吸血、不长回合，回到场上接着算。
         old.lender = None
         player.active = index

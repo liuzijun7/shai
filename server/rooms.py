@@ -126,9 +126,9 @@ class Room:
         seat = self.seats.get(key)
         if seat:
             seat.connected = False
-            if self.phase == "battle" and not any(s and not s.is_bot and s.connected for s in self.seats.values()):
-                # 真人都走了：这一局停在这里（存盘里有），等他们都回来再接着计时。
-                # 只走了一个、另一个还在的时候不停：走的人照样超时，免得留下的人干等。
+            if self.phase == "battle" and not seat.is_bot:
+                # 雨晨 2026-11-23：对局里只要有一个真人下线，这一局就停在这里（存盘里有），谁也不会超时。
+                # 留下的人网页上会弹提醒“你的对手已经下线，你们下次再打”。都回来以后接着打，每个人的时间从头算。
                 self._away, self.deadlines = True, {}
 
     @property

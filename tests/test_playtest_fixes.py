@@ -80,9 +80,13 @@ class KubaHelper(unittest.TestCase):
 
 class AnswersOf1118(unittest.TestCase):
     def test_radiation_takes_one_life_and_does_not_carry_over(self):
-        b = fight("巫师", "武圣")                           # 巫师幻影 4：X 光 5 次乘 5，一共 25 次辐射
+        b = fight("巫师", "武圣")                           # 巫师幻影 4，但幻影不让 X光 重复（雨晨 2026-11-23）
         play(b, "20", "d1")
         foe = b.fighter("B")
+        self.assertEqual((foe.lives_remaining, foe.radiation, foe.hp), (2, 5, 100000 - 100000 // 8))
+        b = fight("巫师", "武圣")
+        foe = b.fighter("B")
+        b.add_radiation(foe, 25, "A", "测试辐射")              # 一下累计 25 次：只丢这一条命，多的不带到下一条命
         self.assertEqual((foe.lives_remaining, foe.radiation, foe.hp), (1, 0, 100000))
 
     def test_a_move_that_took_a_life_does_not_touch_the_next_life(self):

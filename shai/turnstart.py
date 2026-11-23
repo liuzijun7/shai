@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from .data import LOAN_TURNS, SCENES, SPECIAL_ENTRY_SCENES
+from .data import LOAN_TURNS, SCENES
 
 DRAGONS = {"龙王", "肥龙王"}
 DIVINERS = {"占卜大师", "魔法师"}
@@ -119,7 +119,7 @@ class TurnStart:
 
     def _ask_scene(self, side: str, reason: str, none_label: str) -> str | None:
         options = [{"id": "", "name": none_label}] + [
-            {"id": name, "name": name} for name in SCENES if name not in SPECIAL_ENTRY_SCENES]
+            {"id": name, "name": name} for name in SCENES]            # 地心深处也能直接选（雨晨 2026-11-23）
         value = self._decide("choose", side=side, options=options, reason=reason)["value"]
         return value or None
 

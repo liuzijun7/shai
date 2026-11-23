@@ -565,6 +565,7 @@ function centerText() {
   if (S.need === "pick") return "请你决定";
   if (p.mode) return "";
   if (!inGame()) return "双方正在选招…";
+  if (opponentGone()) return "对手下线了";
   const sees = (S.view && S.view.sees) || {};
   if (S.need === "wait" && !S.view.chosen[me.side] && sees[me.side]) return "你能透视：等对手先选";
   if (S.need === "wait" && S.view.control && S.view.control[me.side]) return "你被虫子控制：等对手替你选";
@@ -595,6 +596,35 @@ function zeiPanelHtml() {
     <div class="zn"><b>${esc(who(L))}</b><b>${esc(who(R))}</b></div>${rows}${body}<span class="clock" id="clock"></span>`;
 }
 
+// ---------- 对手下线 ----------
+// 雨晨 2026-11-23：对局里对手下线了，这一局停住（服务器存着），留下的人看到提醒“你的对手已经下线，你们下次再打”。
+// 刷新页面也会短暂断线，所以断了 5 秒还没回来才弹。对手回来了就把提醒收起来。
+const opponentGone = () => {
+  if (!inGame() || !S || S.phase !== "battle" || S.need === "over" || replay) return false;
+  const x = S.seats && S.seats[rightSide()];
+  return !!x && !x.bot && !x.connected;
+};
+function goneBodyHtml() {
+  return `<p>你的对手已经下线，你们下次再打。</p>
+    <p class="gnote">这一局已经存下来了。下次两个人都输入房间号 <b>${esc(S.room)}</b> 进来，就能接着打。对手在这段时间里回来的话，这个提醒会自己收起来。</p>
+    <div class="row"><button class="small gold" id="goneok">知道了</button><button class="small" id="gonehome">回到首页</button></div>`;
+}
+function checkOpponentGone() {
+  const gone = opponentGone(), now = performance.now();
+  if (!gone) {
+    if (ui.goneShown) { if ($("#modal .gwin")) closeModal(); toast("对手回来了，接着打。"); }
+    ui.goneSince = null; ui.goneShown = false;
+    return;
+  }
+  if (ui.goneSince == null) ui.goneSince = now;
+  if (!ui.goneShown && now - ui.goneSince > 5000) {
+    ui.goneShown = true;
+    const m = openModal("对手下线了", goneBodyHtml(), "gwin");
+    $("#goneok", m).onclick = () => closeModal();
+    $("#gonehome", m).onclick = () => leave();
+  }
+}
+
 // 倒计时。服务器每次发局面时告诉网页“每一方还剩几秒”，网页自己往下数。
 function clockText() {
   if (!S || !S.timers || playing || replay) return "";
@@ -613,6 +643,7 @@ function clockText() {
   return ["A", "B"].filter((s) => left(s) != null).map((s) => `${seatName(s)}还剩 ${left(s)} 秒`).join("　");
 }
 function tickClock() {
+  checkOpponentGone();
   const text = clockText(), urgent = /^你还剩 \d 秒$/.test(text);
   const el = $("#clock");                       // 贼的框里的那一行
   if (el) { el.textContent = text; el.classList.toggle("urgent", urgent); }

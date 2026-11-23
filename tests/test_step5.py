@@ -225,10 +225,18 @@ class Timers(unittest.TestCase):
         self.assertEqual(room.state_for("A")["timers"], {"A": None, "B": None})
         self.assertEqual(room.battle.round, 1)
 
-    def test_a_player_who_left_still_times_out_so_the_game_does_not_hang(self):
+    def test_the_game_pauses_when_one_player_leaves(self):
+        # 雨晨 2026-11-23：只要有一个真人下线，这一局就停住，谁也不超时；留下的人网页上弹提醒，下次再接着打。
         room, clock = room_with(["武圣"], ["宋濂"], zei=False)
+        token = room.seats["B"].token
         room.leave("B")
         room.handle("A", {"t": "choose", "action": "0"})
+        clock.now += 10 * CHOOSE_SECONDS
+        self.assertFalse(room.tick())
+        self.assertEqual(room.battle.round, 1)
+        self.assertFalse(room.state_for("A")["seats"]["B"]["connected"])
+        room.join("乙", token)                                    # 回来了：接着计时
+        room.drive()
         clock.now += CHOOSE_SECONDS + 1
         self.assertTrue(room.tick())
         self.assertEqual(room.battle.round, 2)

@@ -60,7 +60,7 @@ class NewMoves(unittest.TestCase):
             b.answer(winner)
         foe = b.fighter("B")
         self.assertEqual(foe.hp, 300000 - 10000)                          # 只打一下
-        self.assertEqual(foe.radiation, 1)
+        self.assertEqual(foe.radiation, 0)                                # 激光没有辐射（雨晨 2026-11-23）
         self.assertEqual(foe.statuses["封物"].turns, 3)
         self.assertTrue(foe.has_status("封喉"))
         self.assertFalse(foe.has_status("封魔"))                          # 这一把贼输了
@@ -80,21 +80,34 @@ class NewMoves(unittest.TestCase):
             self.assertEqual(sorted(b.pending["sides"]), ["A", "B"])
             b.answer(winner)
         shooter = b.fighter("B")
-        self.assertEqual(shooter.radiation, 1)
+        self.assertEqual(shooter.radiation, 0)
         self.assertTrue(shooter.has_status("封物"))
         self.assertTrue(shooter.has_status("封喉"))
         self.assertFalse(shooter.has_status("封魔"))
         self.assertFalse(b.fighter("A").statuses)
 
-    def test_laser_on_yourself_only_hurts(self):
+    def test_laser_on_yourself_lets_you_decide(self):
+        # 雨晨 2026-11-23：对自己用激光，自己决定封不封、封哪几个，不用贼。
         b = fight(a="欧阳修", b="巫师")
         b.choose("A", "x17", on_self=True)
         b.choose("B", "d1")
-        self.assertIsNone(b.pending)                                      # 没有人和他贼：不封属性
+        self.assertEqual(b.pending["askers"], ["A"])
+        self.assertEqual(b.pending["options"][0]["name"], "不再加了")
+        b.answer("")                                                      # 什么都不加
+        self.assertIsNone(b.pending)
         me = b.fighter("A")
-        self.assertEqual(me.hp, 300000 - 10000)
-        self.assertEqual(me.radiation, 1)
+        self.assertEqual((me.hp, me.radiation), (300000 - 10000, 0))
         self.assertFalse(any(name.startswith("封") for name in me.statuses))
+        b = fight(a="欧阳修", b="巫师")
+        b.choose("A", "x17", on_self=True)
+        b.choose("B", "d1")
+        b.answer("物理")
+        b.answer("昏睡")                                                  # 激光还能选“昏睡 1 回合”
+        b.answer("")
+        self.assertIsNone(b.pending)                                      # 不用贼
+        me = b.fighter("A")
+        self.assertTrue(me.has_status("封物"))
+        self.assertTrue(me.has_status("昏睡"))
 
     def test_whole_field_sleep_hits_both_sides_for_the_same_single_round(self):
         # 雨晨 2026-11-19 试玩时发现：昏沉大法发动，对面睡了两回合，自己晚一回合才睡。
@@ -146,7 +159,7 @@ class NewMoves(unittest.TestCase):
         play(b, "32", "32")                                               # 两边都出惊天混元掌
         self.assertEqual((b.fighter("A").hp, b.fighter("B").hp), (100000, 150000))
         self.assertFalse(b.fighter("B").has_status("封印"))
-        self.assertTrue(legal(b, "A")["32"]["legal"])                     # 抵消了不算用掉（这一条是我定的）
+        self.assertFalse(legal(b, "A")["32"]["legal"])                    # 抵消了，神技也算用掉（雨晨 2026-11-23）
 
     def test_actions_that_do_not_touch_the_opponent_do_not_cancel(self):
         b = fight(a="武圣", b="饕餮")
@@ -184,16 +197,17 @@ class NewMoves(unittest.TestCase):
         self.assertIsNone(b.pending)
         self.assertIn("双方同一档出手，先后不影响结果。", b.log)
 
-    def test_rebirth_cannot_bring_back_a_fighter_that_already_fell(self):
+    def test_rebirth_always_goes_first(self):
+        # 雨晨 2026-11-23：选了浴火重生，不管对面出什么都最先生效：体力回满、这回合无敌，对面这一招打不动他。
         b = fight(a="陶渊明", b=["巫师", "武圣"])                          # 陶渊明有凌波微步 3，和神技一档
         foe = b.fighter("B")
         foe.shield, foe.max_shield, foe.hp, foe.inner = 0, 0, 5000, {}
         b.choose("A", "32")                                               # 惊天混元掌
         b.choose("B", "36")                                               # 浴火重生
-        if b.pending:
-            b.answer("A")                                                 # 同一档：贼出来陶渊明先出手
-        self.assertIn("B的巫师已经倒下，浴火重生救不回来。", b.log)
-        self.assertEqual(b.fighter("B").name, "武圣")
+        self.assertIsNone(b.pending)                                      # 不用为先后手贼
+        self.assertIn("B的巫师的【浴火重生】最先生效。", b.log)
+        foe = b.fighter("B")
+        self.assertEqual((foe.name, foe.hp), ("巫师", foe.max_hp))
 
     def test_laser_seals_the_move_the_opponent_is_about_to_use_without_zei(self):
         # 雨晨 2026-11-19：激光选的属性正好是对面这回合那一招的属性，不用贼，直接封住，对面的招憋回去。
@@ -367,11 +381,12 @@ class NewScenes(unittest.TestCase):
         play(b, "d2", "0")                                                 # 在地心深处的人打别人：普通攻击 1 万变 2 万
         self.assertEqual(b.fighter("A").hp, 200000 - 20000 - 40000)        # 再加地心深处每回合扣 40%
 
-    def test_the_deep_core_cannot_be_picked_directly(self):
+    def test_scene_pickers_can_go_to_the_deep_core(self):
+        # 雨晨 2026-11-23：牛顿、龙王、库巴这些能选场景的，可以直接去地心深处。
         b = Battle(["牛顿"], ["范仲淹"], seed=1, true_body=False)            # 牛顿回合开始可以自己选场景
         names = [o["id"] for o in b.pending["options"]]
         self.assertIn("黑暗之城", names)
-        self.assertNotIn("地心深处", names)
+        self.assertIn("地心深处", names)
 
 
 class Parasites(unittest.TestCase):

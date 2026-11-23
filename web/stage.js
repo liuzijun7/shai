@@ -160,6 +160,12 @@ class Stage {
       chips.push(`<span class="chip bad" data-tip="parasite:${esc(n)}">${esc(n)}×${p.count}${when}</span>`);
     }
     if (f.radiation) chips.push(`<span class="chip bad" data-tip="text:辐射满 15 次丢一条命，大难不死救不回来。">辐射 ${f.radiation}/15</span>`);
+    if (f.hidden || f.hp == null) {             // 对手的人物还没亮出来（比如第一回合开始前龙王在选场景）
+      el.innerHTML = `<span class="face unknown">？</span><div class="vit"><div class="who-row"><b class="name">？</b><span class="who">${esc(this.who(side))}</span></div>
+        ${barHtml(1, 1, { right, text: "？ / ？" })}<div class="where">还没亮出来</div></div>`;
+      chipsEl.innerHTML = "";
+      return;
+    }
     const lives = f.lives_total > 1 ? `<span class="lives" title="还有 ${Math.max(0, f.lives_remaining)} 条命，一共 ${f.lives_total} 条">${"●".repeat(Math.max(0, f.lives_remaining))}${"○".repeat(Math.max(0, f.lives_total - f.lives_remaining))}</span>` : "";
     const shown = f.name || "？";
     const face = ART.has(f.name) ? `<img alt="" src="assets/characters/${encodeURIComponent(f.name)}.png">` : `<i>${esc(shown.slice(0, 1))}</i>`;
