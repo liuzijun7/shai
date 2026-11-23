@@ -139,6 +139,14 @@ function tipHtml(key) {
   }
   if (kind === "skill") { const c = codexIndex.skill[id]; return c ? tipHead(c.name, c.tag) + tipLines(c.lines) : ""; }
   if (kind === "soul") { const c = codexIndex.char[id]; return c ? tipHead(c.name, "魂印") + tipLines(c.lines) : ""; }
+  if (kind === "bench") {                        // 场下的人物：体力、身上的虫子，再加魂印
+    const [side, index] = id.split(":"), p = S && S.view && S.view.players[side], f = p && p.team[+index];
+    if (!f || f.hidden) return "";
+    const c = codexIndex.char[f.name], bugs = Object.entries(f.parasites || {}).map(([n, x]) => `${n}×${x.count}`);
+    return tipHead(f.name, "场下") + `<span class="t-stat">体力 ${f.hp} / ${f.max_hp}${f.defeated ? "，已经倒下" : ""}</span>`
+      + (bugs.length && !f.defeated ? `<span class="t-bad">身上的虫子：${esc(bugs.join("、"))}。在场下不起作用，回到场上接着算。</span>` : "")
+      + tipLines(c && c.lines);
+  }
   if (kind === "inner") {
     const [name, level] = id.split(":"), c = codexIndex.inner[name];
     return c ? tipHead(name + " " + level + " 级", "内功") + tipLines(c.lines.map(([, text], i) => [i === level - 1 ? "stat" : "text", text])) : "";
@@ -165,7 +173,7 @@ function showTip(target) {
   if (target.dataset.detail) html += `<span class="t-note">点一下看详情。</span>`;
   if (!tipEl.parentNode) document.body.appendChild(tipEl);
   tipFor = target;
-  tipEl.className = target.dataset.tip.startsWith("soul:") ? "soul" : "";
+  tipEl.className = /^(soul|bench):/.test(target.dataset.tip) ? "soul" : "";
   tipEl.innerHTML = html; tipEl.hidden = false;
   const r = target.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, gap = 6;
   const x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
@@ -489,7 +497,9 @@ function benchHtml(side) {
     if (i === p.active) return "";
     if (f.hidden) return `<span class="face unknown" title="还没上过场的人物">？</span>`;
     if (f.is_true_body && !f.entered) return "";
-    return `<button class="face ${f.defeated ? "dim" : ""}" data-tip="soul:${esc(f.name)}" data-detail="${side}:${i}" aria-label="场下的${esc(f.name)}">${faceHtml(f.name)}</button>`;
+    // 身上有虫子（比如传过来的寄生种子）：右下角一个小“虫”字；鼠标停上去的说明框里写是哪几种
+    const bugs = Object.keys(f.parasites || {}).length && !f.defeated;
+    return `<button class="face ${f.defeated ? "dim" : ""}" data-tip="bench:${side}:${i}" data-detail="${side}:${i}" aria-label="场下的${esc(f.name)}${bugs ? "，身上有虫子" : ""}">${faceHtml(f.name)}${bugs ? `<span class="bug" aria-hidden="true">虫</span>` : ""}</button>`;
   }).join("");
 }
 function renderExtras() {

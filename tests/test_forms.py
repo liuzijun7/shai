@@ -86,7 +86,7 @@ class TimedForms(unittest.TestCase):
         a, foe = b.fighter("A"), b.fighter("B")
         self.assertEqual(a.name, "生化大师")
         self.assertEqual(a.hp, 100000)                       # 衰变不回血，超过新上限的部分去掉
-        self.assertEqual(foe.hp, 100000 - 30000)             # β 射线：扣 30%
+        self.assertEqual(foe.hp, 100000 - 100000 // 8)       # β 射线：扣当前剩下体力的 1/8（雨晨 2026-11-22）
         self.assertIn("B的武圣受到2点辐射，累计2/15。", b.log)   # 累计辐射 2 次
         quiet(b.fighter("A"))
         for _ in range(10):
@@ -122,7 +122,7 @@ class GluttonForms(unittest.TestCase):
         a, foe = b.fighter("A"), b.fighter("B")
         self.assertEqual((a.name, a.hp, a.max_hp), ("饕餮", 150000, 150000))
         self.assertEqual(a.inner.get("大难不死"), 3)         # 内功退回饕餮自带的
-        self.assertEqual(foe.hp, 300000 - 90000)
+        self.assertEqual(foe.hp, 300000 - 300000 // 8)       # β 射线：扣当前剩下体力的 1/8（雨晨 2026-11-22）
         self.assertEqual(foe.radiation, 2)
 
 

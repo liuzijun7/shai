@@ -43,6 +43,11 @@ const code = fs.readFileSync(path.join(root, "web/stage.js"), "utf8") + "\n" + f
     need(!/undefined|NaN/.test(extraHtml(side)), "牌子下面那一行小标签有问题：" + side);
     need(!/undefined|NaN/.test(benchHtml(side)), "场下的人物那一排有问题：" + side);
   }
+  // 场下的人物身上有虫子：头像右下角写“虫”，说明框里写是哪种虫子
+  const pa = S.view.players.A, benchIndex = pa.team.findIndex((f, i) => i !== pa.active && !f.hidden);
+  pa.team[benchIndex].parasites = { "寄生种子": { count: 1, layer: "body", age: 0 } };
+  need(benchHtml("A").includes('class="bug"'), "场下人物身上的虫子没有标出来");
+  need(tipHtml("bench:A:" + benchIndex).includes("寄生种子×1"), "场下人物的说明框里没有写虫子");
   ui.mode = "switch";
   const team = teamHtml();
   need(team.includes('class="tm now"') && !/undefined|NaN/.test(team), "换人卡拼不出来");

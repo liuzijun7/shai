@@ -177,7 +177,11 @@ class Actions:
                 self.heal(actor, dealt, "究极吸取", over_cap=True)
             return self.after_special(actor, spec)
         if effect == "xray":
-            self.add_radiation(target, 5 * reps, actor.side, "X光")       # 对手有氪屏障时 add_radiation 自己会挡掉
+            series = self.series_start(target)
+            for _ in range(reps):                                           # 幻影：每重复一次就再照一次
+                if self.series_over(target, series):                        # 这条命已经没了：剩下的几次不碰下一条命
+                    break
+                self.ray(actor, target, 5, "X光")                           # 扣当前体力的 1/8，累计辐射 5 次；氪屏障都挡
             return
         if effect == "gamma":
             if target.has_status("无敌"):

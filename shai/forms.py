@@ -69,10 +69,8 @@ class Forms:
             self.beta_ray(fighter, foe, "衰变的β射线")
 
     def beta_ray(self, source: Fighter, target: Fighter, reason: str = "β射线") -> None:
-        """β 射线：扣 30% 体力，累计辐射 2 次。"""
-        self.apply_nonbasic_damage(source, target, int(target.max_hp * BETA_RAY["hp_ratio"]), reason)
-        if not target.defeated:
-            self.add_radiation(target, BETA_RAY["radiation"], source.side, reason)
+        """β 射线：扣对手当前剩下体力的 1/8，累计辐射 2 次（雨晨 2026-11-22，原来是扣体力上限的 30%）。氪屏障都挡。"""
+        self.ray(source, target, BETA_RAY["radiation"], reason)
 
     def gamma_ray(self, source: Fighter, target: Fighter, reason: str = "伽马射线") -> None:
         """γ 射线：一次累计辐射 15 次。八分之一的可能是臭伽马，强制昏睡 10 回合。"""

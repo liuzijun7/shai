@@ -257,6 +257,9 @@ button.pc:hover:not(:disabled):not([aria-pressed="true"]) { border-color: #e4f3f
 .bench { display: flex; gap: 5px; align-items: center; margin-top: -2px; }
 .fighter.right .bench { flex-direction: row-reverse; }
 .bench .face { width: 40px; height: 40px; border-width: 1.5px; font-size: 18px; }
+/* 场下的人物身上有虫子：右下角一个小“虫”字 */
+.bench .face .bug { position: absolute; right: 0; bottom: 0; padding: 0 2px; border-radius: 2px 0 0 0; background: rgba(62, 14, 10, .92); border-left: 1px solid #d8705c; border-top: 1px solid #d8705c;
+  color: #ffd6ca; font: 700 11px/14px var(--f); }
 /* 人物：亮线稿，脚下一圈光 */
 .sprite { position: absolute; top: 248px; width: 440px; height: 390px; display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; z-index: 1; pointer-events: none; filter: drop-shadow(0 0 9px rgba(120, 190, 255, .55)); }
 .fighter.left .sprite { left: 100px; }

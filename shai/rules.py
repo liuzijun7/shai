@@ -413,6 +413,18 @@ class Rules:
 
     # ---------- 辐射、场景移动 ----------
 
+    def ray(self, source: Fighter | None, target: Fighter, radiation: int, reason: str) -> None:
+        """X光、β 射线（雨晨 2026-11-22 统一）：扣对手当前剩下体力的 1/8，再累计辐射。
+        对手有氪屏障时两样都不扣。伽马射线不走这里（它挡不住，见 forms.gamma_ray）。"""
+        if target.defeated:
+            return
+        if target.has_status("氪"):
+            self._log(f"{self.label(target)}有氪屏障，{reason}对他无效。")
+            return
+        self.apply_nonbasic_damage(source, target, target.hp // 8, reason)
+        if not target.defeated:
+            self.add_radiation(target, radiation, source.side if source else None, reason)
+
     def add_radiation(self, target: Fighter, amount: int, source: str | None, reason: str, gamma: bool = False) -> None:
         """gamma：这是伽马射线（γ 射线）的辐射。氪屏障挡不住它。"""
         if "免疫辐射" in self.traits(target):

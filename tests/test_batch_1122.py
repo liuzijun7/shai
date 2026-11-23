@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shai import Battle  # noqa: E402
 from shai.data import SKILLS  # noqa: E402
 from shai.describe import codex  # noqa: E402
+from shai.model import Parasite  # noqa: E402
 from test_batch_1119 import fight  # noqa: E402
 from test_battle import legal, play  # noqa: E402
 
@@ -92,9 +93,26 @@ class KryptonBlocksRadiationExceptGamma(unittest.TestCase):
         b.apply_status(foe, "氪", 5, "B", force_body=True)
         self.assertTrue(legal(b, "A")["20"]["legal"])
         play(b, "20", "d1")
-        self.assertEqual(foe.radiation, 0)
+        foe = b.fighter("B")                              # 回合里人物对象会换成新的，要重新取
+        self.assertEqual((foe.hp, foe.radiation), (150000, 0))
         lines = [e["text"] for e in b.events if e["t"] == "log" and "氪屏障" in e["text"]]
         self.assertEqual(len(lines), 1)                   # 只写一行，不重复
+
+    def test_xray_takes_an_eighth_and_radiation(self):
+        b = Battle(["武圣"], ["饕餮"], seed=1, true_body=False)
+        play(b, "20", "d1")
+        foe = b.fighter("B")
+        self.assertEqual((foe.hp, foe.radiation), (150000 - 150000 // 8, 5))
+
+    def test_beta_takes_an_eighth_unless_krypton(self):
+        b = Battle(["欧阳修"], ["武圣"], seed=1, true_body=False)
+        src, foe = b.fighter("A"), b.fighter("B")
+        foe.hp = 80000
+        b.beta_ray(src, foe)
+        self.assertEqual((foe.hp, foe.radiation), (70000, 2))
+        b.apply_status(foe, "氪", 5, "B", force_body=True)
+        b.beta_ray(src, foe)
+        self.assertEqual((foe.hp, foe.radiation), (70000, 2))         # 氪屏障：体力和辐射都不扣
 
     def test_descriptions(self):
         c = codex()
@@ -104,6 +122,25 @@ class KryptonBlocksRadiationExceptGamma(unittest.TestCase):
         self.assertTrue(any("除了伽马射线" in text for _, text in shield["lines"]))
         gamma = next(s for s in c["skills"] if s["id"] == "24")
         self.assertTrue(any("氪屏障挡不住" in text for _, text in gamma["lines"]))
+
+
+class BugsStayOnTheBench(unittest.TestCase):
+    """雨晨 2026-11-22：换下场时虫子都留着（不良状态照旧清掉），在场下停住，回到场上接着算。"""
+
+    def test_switch_keeps_bugs_and_freezes_them(self):
+        b = Battle(["欧阳修", "武圣"], ["饕餮"], seed=1, true_body=False)
+        first = b.fighter("A")
+        first.parasites["蚂蟥"] = Parasite("蚂蟥", 1, "B")
+        b.apply_status(first, "封喉", 3, "B", force_body=True)
+        play(b, "switch:1", "d1")
+        first = b.players["A"].team[0]                    # 回合里人物对象会换成新的，要重新取
+        self.assertEqual(b.players["A"].active, 1)
+        self.assertIn("蚂蟥", first.parasites)
+        self.assertNotIn("封喉", first.statuses)
+        age, hp = first.parasites["蚂蟥"].age, first.hp
+        play(b, "d1", "d1")
+        first = b.players["A"].team[0]
+        self.assertEqual((first.parasites["蚂蟥"].age, first.hp), (age, hp))   # 在场下不吸血、不长回合
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ from math import inf
 from typing import Any
 
 from .actions import Actions
-from .data import (ACCELERATOR_BIG, BENCH_PARASITES, BIG_BANG_COST, NO_DEATH_FLUKE, NO_SELF_EFFECTS, TREE_GROWTHS,
+from .data import (ACCELERATOR_BIG, BIG_BANG_COST, NO_DEATH_FLUKE, NO_SELF_EFFECTS, TREE_GROWTHS,
                    UP_REACH, accelerator_level)
 from .data import (
     CHARACTERS, CHARACTER_NAME_TO_ID, FIRST_STRIKE_IDS, LEARN_THRESHOLDS, SCENES, SEAL_BY_ATTRIBUTE,
@@ -710,9 +710,8 @@ class Battle(Rules, Actions, TurnStart, Forms):
         player = self.players[side]
         old, new = player.fighter, player.team[index]
         for name in [n for n in old.statuses if n not in SELF_BUFFS and n != "无敌"]:
-            old.statuses.pop(name, None)       # 下场时不良特效和虫子消失
-        for name in [n for n in old.parasites if n not in BENCH_PARASITES]:
-            old.parasites.pop(name, None)      # 寄生种子换下场也还在
+            old.statuses.pop(name, None)       # 下场时不良特效消失
+        # 虫子换下场也都还在（雨晨 2026-11-22，原来只有寄生种子留着）。在场下的时候虫子停住：不吸血、不长回合，回到场上接着算。
         old.lender = None
         player.active = index
         new.counters["field_turns"] = 0        # 重新上场：从头数“上场以后的第几回合”
@@ -812,7 +811,7 @@ class Battle(Rules, Actions, TurnStart, Forms):
         if "初登场无敌3" in traits:
             fighter.statuses["无敌"] = Status("无敌", 3, fighter.side, fresh=False)
         if "首次X光" in traits and not foe.defeated:
-            self.add_radiation(foe, 5, fighter.side, "首次出场X光")
+            self.ray(fighter, foe, 5, "首次出场X光")         # 和 X光 一样：扣当前体力的 1/8，累计辐射 5 次；氪屏障都挡
 
     def _replace_fallen(self) -> None:
         # 新上场的人物可能一登场就打死对面（比如首次出场的 X 光），所以要反复检查到没人倒下为止。
