@@ -154,8 +154,11 @@ class Rules:
             multiplier *= SCENES[actor.scene].get("damage_multiplier", 1)      # 在地心深处的人打别人加倍
             if actor.counters.get("wine_boost_active"):
                 multiplier *= 2
-            if "魔法" in spec["attributes"] and "魔法2" in self.traits(actor):
-                multiplier *= 2
+            # 魔法的招加倍（灵力圣使）。雨晨 2026-11-22：按魔法的成分算，魔法那一份变 2 倍。
+            # 纯魔法乘 2；两种属性里有魔法乘 1.5；三种（雷神之怒）乘 4/3。圣六式空凌不加倍，灵力圣使用它就是 9 万。
+            attributes = spec["attributes"]
+            if "魔法" in attributes and "魔法2" in self.traits(actor) and spec["id"] != "6":
+                multiplier *= 1 + 1 / len(attributes)
             crit = actor.inner_level("暴击")
             if crit and self._chance(INNER_VALUES["暴击"][crit], actor.side, f"{self.label(actor)}的【{spec['name']}】出不出暴击",
                                      yes="这一下伤害翻倍", no="没有暴击"):
@@ -375,8 +378,7 @@ class Rules:
         multiplier, traits = 1, self.traits(actor)
         if "特效时长2" in traits:
             multiplier *= 2
-        if "魔法" in spec["attributes"] and "魔法2" in traits:
-            multiplier *= 2
+        # 灵力圣使的魔法招原来特效回合数也加倍，雨晨 2026-11-22 去掉了（“别那么离谱”）。
         if actor.counters.get("wine_boost_active"):
             multiplier *= 2
         return int(turns * multiplier)
@@ -411,12 +413,14 @@ class Rules:
 
     # ---------- 辐射、场景移动 ----------
 
-    def add_radiation(self, target: Fighter, amount: int, source: str | None, reason: str) -> None:
+    def add_radiation(self, target: Fighter, amount: int, source: str | None, reason: str, gamma: bool = False) -> None:
+        """gamma：这是伽马射线（γ 射线）的辐射。氪屏障挡不住它。"""
         if "免疫辐射" in self.traits(target):
             self._log(f"{self.label(target)}免疫辐射，{reason}的辐射对他无效。")
             return
-        # 雨晨 2026-11-22：氪屏障挡所有辐射（X光、伽马射线、放射性、宇宙边缘射线……）。只挡累计辐射，招本身的伤害照算（主会话的理解，等雨晨确认）。
-        if target.has_status("氪"):
+        # 雨晨 2026-11-22：氪屏障除了伽马射线，别的辐射都挡（X光、β 射线、放射性、宇宙边缘射线、粒子加速器……）。
+        # 臭伽马的昏睡也挡不住（那个在 gamma_ray 里，不经过这里）。只挡累计辐射，招本身的伤害照算（主会话的理解，等雨晨确认）。
+        if target.has_status("氪") and not gamma:
             self._log(f"{self.label(target)}有氪屏障，{reason}的辐射对他无效。")
             return
         target.radiation += int(amount)
