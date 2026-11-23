@@ -650,13 +650,18 @@ function category(a) {
 const ATTR_GLYPH = { "物理": "物", "魔法": "魔", "特技": "特", "地理": "地", "化学": "化", "生物": "生", "神技": "神", "物品": "品" };
 // 属性标是深色圆盘上的亮字，所以用比 ATTR_COLOR 亮的一组颜色。
 const ATTR_BRIGHT = { "物理": "#ff9a78", "魔法": "#c9a6ff", "特技": "#ffbd5c", "地理": "#6fd0ff", "化学": "#dcec62", "生物": "#84ec9a", "神技": "#ffe36e", "物品": "#d4dcf0" };
-// 卡片左边的属性圆：深色圆盘上的亮字。神技的招写“神”；有两种属性的招，圆盘的圈用第二种属性的颜色。
+// 卡片左边的属性圆：深色圆盘上的亮字。神技的招只写“神”。
+// 有两三种属性的招每种都写出来（设计稿“技能卡”那一张的寒潮、摄魂点穴手、雷神之怒）：两种并排，三种上面一个、下面两个，
+// 每个字用自己属性的颜色，字比单属性的小。返回 [圆盘的 style, 圆盘里的 html]。
 function badgeLook(attrs, kind) {
   if (kind === "防御") return null;
   if (!attrs.length) return ["", kind === "内功" ? "功" : kind === "换人" ? "换" : "无"];
   if (attrs.length >= 8) return ["--a:#ffffff", "全"];
-  const main = attrs.includes("神技") ? "神技" : attrs[0], second = attrs.find((x) => x !== main);
-  return [`--a:${ATTR_BRIGHT[main] || "#d4dcf0"}${second ? ";--ring:" + (ATTR_BRIGHT[second] || "#d4dcf0") : ""}`, ATTR_GLYPH[main] || "？"];
+  if (attrs.includes("神技")) return [`--a:${ATTR_BRIGHT["神技"]}`, ATTR_GLYPH["神技"]];
+  const mark = (x) => `<i style="--a:${ATTR_BRIGHT[x] || "#d4dcf0"}">${ATTR_GLYPH[x] || "？"}</i>`;
+  if (attrs.length === 1) return [`--a:${ATTR_BRIGHT[attrs[0]] || "#d4dcf0"}`, ATTR_GLYPH[attrs[0]] || "？"];
+  if (attrs.length === 2) return ["", `<span class="multi">${attrs.map(mark).join("")}</span>`];
+  return ["", `<span class="multi three">${mark(attrs[0])}<span>${attrs.slice(1, 3).map(mark).join("")}</span></span>`];
 }
 function badgeHtml(a) {
   const kind = category(a);

@@ -109,6 +109,12 @@ button.face:hover { border-color: #e4f3ff; }
 .badge { grid-row: 2 / span 2; width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--ring, rgba(168, 210, 255, .6)); background: radial-gradient(circle at 50% 34%, #2b4cab, #15276c 76%);
   color: var(--a, #d4dcf0); display: grid; place-items: center; font: 800 18px/1 var(--f); text-shadow: 0 0 8px var(--a, #d4dcf0); }
 .badge img { width: 28px; height: 28px; object-fit: contain; filter: invert(1); }
+/* 两三种属性的招：每种属性一个小字，各用自己的颜色（字号是圆直径的 0.36 和 0.31） */
+.badge .multi { display: flex; gap: 1px; align-items: center; }
+.badge .multi.three { flex-direction: column; }
+.badge .multi.three > span { display: flex; gap: 1px; }
+.badge .multi i { font: 800 15px/1 var(--f); font-style: normal; color: var(--a); text-shadow: 0 0 6px var(--a); }
+.badge .multi.three i { font-size: 13px; }
 .mvrow { display: flex; justify-content: space-between; align-items: center; gap: 6px; height: 21px; padding: 0 8px; border-radius: 4px; background: rgba(18, 40, 112, .72); white-space: nowrap; overflow: hidden; }
 .mvrow > span { color: var(--sub); font-size: 12.5px; letter-spacing: 3px; flex: none; }
 .mvrow > b { display: flex; align-items: center; gap: 4px; font: 700 13.5px/1 var(--f); color: #fff; overflow: hidden; }
@@ -130,6 +136,7 @@ button.face:hover { border-color: #e4f3ff; }
 .mv.off .mvname { color: #b9c3de; }
 .mv.off .badge { border-color: rgba(150, 160, 190, .4); background: radial-gradient(circle at 50% 34%, #27365e, #141d3c 76%); color: #aab2c8; text-shadow: none; }
 .mv.off .badge img { opacity: .6; }
+.mv.off .badge .multi i { color: #aab2c8; text-shadow: none; }
 .mv.off .mvrow { background: rgba(14, 22, 52, .6); }
 .mv.off .mvrow > span { color: #8f9cc0; }
 .mv.off .mvrow > b { color: #aeb9d6; }

@@ -50,6 +50,12 @@ const code = fs.readFileSync(path.join(root, "web/stage.js"), "utf8") + "\n" + f
   ui.mode = "moves";
   need(/class="edge"/.test(cardHtml(S.actions[0], "", false)), "技能卡没有切角的边");
   need(barHtml(117000, 150000, { right: true }).includes("--p:78%"), "血条的长短不对");
+  // 两三种属性的招：属性圆里每种属性一个字；神技只写“神”
+  const marks = (attrs) => (badgeLook(attrs, "技能")[1].match(/<i /g) || []).length;
+  need(marks(["物理", "魔法", "特技"]) === 3 && marks(["物理", "地理"]) === 2 && marks(["物理"]) === 0, "属性圆没有把每种属性都写出来");
+  need(badgeLook(["神技", "物理"], "神技")[1] === "神", "神技的属性圆不是“神”");
+  const thunder = CODEX.skills.find((s) => s.id === "21");
+  need((codexCardHtml({ key: "21", name: thunder.name, skill: thunder }, false).match(/<i /g) || []).length === 3, "图鉴里雷神之怒的属性圆不是三个字");
   need(typeof hintHtml() === "string", "页签旁边的小字拼不出来");
   showDetail("A"); showDetail("B");
   for (const key of ["soul:武圣", "inner:幻影:4", "status:昏睡", "parasite:蚂蟥", "scene:南极", "text:随便一句"]) need(tipHtml(key).length > 0, "没有描述：" + key);

@@ -415,6 +415,10 @@ class Rules:
         if "免疫辐射" in self.traits(target):
             self._log(f"{self.label(target)}免疫辐射，{reason}的辐射对他无效。")
             return
+        # 雨晨 2026-11-22：氪屏障挡所有辐射（X光、伽马射线、放射性、宇宙边缘射线……）。只挡累计辐射，招本身的伤害照算（主会话的理解，等雨晨确认）。
+        if target.has_status("氪"):
+            self._log(f"{self.label(target)}有氪屏障，{reason}的辐射对他无效。")
+            return
         target.radiation += int(amount)
         self._emit("radiation", side=target.side, amount=int(amount), total=target.radiation, reason=reason)
         self._log(f"{self.label(target)}受到{amount}点辐射，累计{target.radiation}/15。")

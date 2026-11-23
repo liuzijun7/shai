@@ -177,10 +177,7 @@ class Actions:
                 self.heal(actor, dealt, "究极吸取", over_cap=True)
             return self.after_special(actor, spec)
         if effect == "xray":
-            if target.has_status("氪"):
-                self._log(f"{L(target)}的氪屏障令X光无效。")
-            else:
-                self.add_radiation(target, 5 * reps, actor.side, "X光")
+            self.add_radiation(target, 5 * reps, actor.side, "X光")       # 对手有氪屏障时 add_radiation 自己会挡掉
             return
         if effect == "gamma":
             if target.has_status("无敌"):
