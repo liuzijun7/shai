@@ -374,6 +374,15 @@ SOUL_EXTRA: dict[str, list[str]] = {
 }
 
 
+# 衰变时放的射线。每个人物的魂印里只解释他自己放的那一种（雨晨 2026-11-29：原来两种都写，看不懂）。
+# 说的内容要和 forms.beta_ray / forms.gamma_ray 一致。
+_RAY_TEXT = {
+    "β": "β 射线：扣对手当前剩下体力的 1/8，再累计辐射 2 次。对手有氪屏障就无效。",
+    "γ": "γ 射线和伽马射线那一招一样：对手一次累计辐射 15 次，等于直接丢一条命，氪屏障挡不住；"
+         "八分之一的可能是臭伽马，对手强制昏睡 10 回合。对手无敌时无效。",
+}
+
+
 def _form_lines(name: str) -> list[str]:
     lines = []
     if name in EVOLVE_AT_LIVES:
@@ -381,16 +390,21 @@ def _form_lines(name: str) -> list[str]:
         lines.append(f"命数到 {need} 条时进化成{new}，体力回满。")
     if name in DECAY_BELOW_LIVES:
         need, new, ray = DECAY_BELOW_LIVES[name]
-        lines.append(f"命数少于 {need} 条时衰变回{new}，衰变时向对手放 {ray} 射线。")
+        lines.append(f"命数少于 {need} 条时衰变，变回{new}。衰变的时候向对手放一次 {ray} 射线。")
+        lines.append(_RAY_TEXT[ray])
+    # 猪带小天王两头都通：进化上来的接着往上进化，衰变下来的接着往下衰变。两种情况分开写，各说各的来历。
+    both = name in EVOLVE_AFTER_TURNS and name in DECAY_AFTER_TURNS
     if name in EVOLVE_AFTER_TURNS:
         need, new = EVOLVE_AFTER_TURNS[name]
-        lines.append(f"在场上待满 {need} 回合进化成{new}，体力回满。")
+        came_from = next((old for old, (_, to) in EVOLVE_AFTER_TURNS.items() if to == name), None)
+        prefix = f"如果他是从{came_from}进化上来的：" if both and came_from else ""
+        lines.append(f"{prefix}在场上待满 {need} 回合进化成{new}，体力回满。")
     if name in DECAY_AFTER_TURNS:
         need, new, ray = DECAY_AFTER_TURNS[name]
-        prefix = "衰变下来的" if name in EVOLVE_AFTER_TURNS else ""
-        lines.append(f"{prefix}在场上待满 {need} 回合衰变回{new}，衰变时向对手放 {ray} 射线。")
-    if lines and any("β" in line or "γ" in line for line in lines):
-        lines.append("β 射线：扣对手当前剩下体力的 1/8，累计辐射 2 次，氪屏障挡得住。γ 射线：一次累计辐射 15 次，氪屏障挡不住。")
+        came_from = next((old for old, (_, to, _ray) in DECAY_AFTER_TURNS.items() if to == name), None)
+        prefix = f"如果他是从{came_from}衰变下来的：" if both and came_from else ""
+        lines.append(f"{prefix}在场上待满 {need} 回合衰变，变回{new}。衰变的时候向对手放一次 {ray} 射线。")
+        lines.append(_RAY_TEXT[ray])
     return lines
 
 
