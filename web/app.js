@@ -128,8 +128,9 @@ function tipHtml(key) {
       const c = codexIndex.char[a.name.replace(/^换上/, "")];
       html = tipHead(a.name, "换人") + `<span class="t-text">换人占这个回合的出招，比所有的招都先生效。</span>` + tipLines(c && c.lines);
     } else {
-      const c = codexIndex.skill[a.id];
-      html = c ? tipHead(c.name, c.tag) + tipLines(c.lines)
+      // 这个人物用起来不一样的招（龙王的寒潮……）：说明框显示他自己的版本（服务器在 a.user 里写了是谁在用）
+      const c = codexIndex.skill[a.id], own = c && a.user && (c.users || []).find((u) => u.name === a.user);
+      html = c ? tipHead(c.name, c.tag) + tipLines(own ? own.lines : c.lines)
         : tipHead(a.name, (a.attributes || []).join("+")) + (a.description ? `<span class="t-text">${esc(a.description)}</span>` : "");
       if (/^已经造了/.test(a.description || "")) html += `<span class="t-stat">${esc(a.description.split("。")[0])}。</span>`;
     }
@@ -747,7 +748,8 @@ function cardHtml(a, q, first) {
     row2 = a.target === "enemy" ? mvRow("防御", defenseCell(a)) : "";
   } else {
     const st = (a.statuses || [])[0];
-    row1 = a.damage ? mvRow("威力", wan(a.damage)) : st ? mvRow("特效", esc(st[0]) + " " + st[1] + " 回合") : mvRow("威力", "—");
+    const power = a.power != null ? a.power : a.damage;      // 这个人物用的威力（龙王的寒潮写 5 万）；老服务器没有 power 就用通用的数
+    row1 = power ? mvRow("威力", wan(power)) : st ? mvRow("特效", esc(st[0]) + " " + st[1] + " 回合") : mvRow("威力", "—");
     row2 = mvRow("防御", defenseCell(a));
   }
   // 现在用不了的招：第二行换成用不了的原因
@@ -1049,7 +1051,8 @@ function renderBattle() {
       else if (b.closest("#scenepick")) {
         if (b.dataset.scene) send({ t: "choose", action: ui.sceneAction, destination: b.dataset.scene });
         ui.sceneAction = null;
-      } else if (b.dataset.pick) return send({ t: "pick", option: b.dataset.pick });
+      // 选项的编号可能是空字符串（“不移动”“不扔”“不再加了”），所以看有没有这个属性，不看它是不是空
+      } else if (b.hasAttribute("data-pick")) return send({ t: "pick", option: b.dataset.pick });
       else if (b.id === "rematch") return send({ t: "rematch" });
       else if (b.id === "skip") { if (stage) stage.skipping = true; return; }
       else if (b.id === "again") return startReplay();
@@ -1165,7 +1168,8 @@ const CODEX_KINDS = ["全部", "技能", "神技", "专属"];
 const cx = { tab: "招式", q: "", key: null, kind: "全部" };
 function codexItems(tab) {
   if (!CODEX) return [];
-  if (tab === "招式") return CODEX.skills.map((s) => ({ key: s.id, name: s.name, py: s.py, group: s.kind, tag: s.tag, lines: s.lines, skill: s }));
+  // 招式：一个名字只列一条。规则里单独的同名招（龙王的台风）并在通用的那一条下面的“谁用不一样”里
+  if (tab === "招式") return CODEX.skills.filter((s) => !s.alias_of).map((s) => ({ key: s.id, name: s.name, py: s.py, group: s.kind, tag: s.tag, lines: s.lines, skill: s }));
   if (tab === "人物") return CODEX.characters.map((c) => ({ key: c.name, name: c.name, py: c.py, group: c.group, tag: "魂印", lines: c.lines }));
   if (tab === "内功") return CODEX.inner.map((c) => ({ key: c.name, name: c.name, py: c.py, group: "内功", tag: "内功", lines: c.lines }));
   if (tab === "场景") return CODEX.scenes.map((c) => ({ key: c.name, name: c.name, py: "", group: "场景（从高到低）", tag: "场景", lines: c.lines }));
@@ -1207,7 +1211,11 @@ function codexHtml() {
   if (cx.tab === "人物") cls = "people";
   const grid = items.map((it) => head(it) + cell(it)).join("") || `<span class="muted">没有搜到。</span>`;
   const chips = picked ? (picked.skill ? chipHtml(picked.skill.kind) + chipHtml(picked.tag, "inner") : chipHtml(picked.group)) : "";
-  const detail = picked ? `<div class="cxhead"><b class="cxname">${esc(picked.name)}</b>${chips}</div><div class="dtext scroll">${tipLines(picked.lines)}</div>`
+  // 谁用不一样：一个人物一行，左边浅金色的名字，右边他和通用版不一样的地方（设计稿“图鉴”那一张，寒潮的说明下面）
+  const users = picked && picked.skill && (picked.skill.users || []).length
+    ? `<div class="bartitle whobar">谁用不一样</div>${picked.skill.users.map((u) => `<div class="who1"><b>${esc(u.name)}</b><span>${esc(u.summary)}</span></div>`).join("")}
+       <span class="whonote">对战里，技能卡和说明框直接显示你正在用的那个人物的数值。</span>` : "";
+  const detail = picked ? `<div class="cxhead"><b class="cxname">${esc(picked.name)}</b>${chips}</div><div class="dtext scroll">${tipLines(picked.lines)}${users}</div>`
     : `<div class="cxhead"><b class="cxname">没有搜到</b></div>`;
   const kinds = cx.tab === "招式" ? CODEX_KINDS.map((k) => `<button class="pill" data-cxkind="${k}" aria-pressed="${k === cx.kind}">${k}</button>`).join("") : "";
   return `<div class="cxtabs">${CODEX_TABS.map((t) => `<button class="wtab" data-cxtab="${t}" aria-pressed="${t === cx.tab}">${t}</button>`).join("")}</div>

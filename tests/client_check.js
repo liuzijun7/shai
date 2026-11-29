@@ -62,6 +62,20 @@ const code = fs.readFileSync(path.join(root, "web/stage.js"), "utf8") + "\n" + f
   const thunder = CODEX.skills.find((s) => s.id === "21");
   need((codexCardHtml({ key: "21", name: thunder.name, skill: thunder }, false).match(/<i /g) || []).length === 3, "图鉴里雷神之怒的属性圆不是三个字");
   need(typeof hintHtml() === "string", "页签旁边的小字拼不出来");
+  // 同名招（雨晨 2026-11-29）：龙王看寒潮，卡上 5 万，说明框是他自己的版本；别人看到的还是通用的 1.5 万
+  const coldAt = S.actions.findIndex((a) => a.id === "10"), cold = S.actions[coldAt];
+  need(coldAt >= 0 && /1\.5 万/.test(cardHtml(cold, "", false)), "别的人物的寒潮卡不是通用的 1.5 万");
+  S.actions[coldAt] = Object.assign({}, cold, { user: "龙王", power: 50000 });
+  const dragonTip = tipHtml("act:10");
+  need(/5 万/.test(cardHtml(S.actions[coldAt], "", false)), "龙王的寒潮卡上不是 5 万");
+  need(dragonTip.includes("再昏睡 3 回合") && dragonTip.includes("必中") && !dragonTip.includes("龙王用") && !dragonTip.includes("肥龙王"), "龙王的寒潮说明框不是他自己的版本");
+  S.actions[coldAt] = cold;
+  need(!tipHtml("act:10").includes("再昏睡 3 回合"), "别的人物也看到了龙王的寒潮");
+  need(codexItems("招式").filter((it) => it.name === "台风").length === 1, "图鉴里不止一条台风");
+  need(searchRank("台风", pyOf({ id: "c_dragon_typhoon", action_kind: "skill" }), "tf") >= 0, "打 tf 搜不到龙王的台风");
+  need(tipHtml("skill:c_dragon_typhoon").includes("物品全部清空"), "龙王的台风没有说明框");
+  cx.tab = "招式"; cx.q = ""; cx.key = "10";
+  need(codexHtml().includes("谁用不一样") && codexHtml().includes("龙王"), "图鉴的寒潮下面没有“谁用不一样”");
   showDetail("A"); showDetail("B");
   for (const key of ["soul:武圣", "inner:幻影:4", "status:昏睡", "parasite:蚂蟥", "scene:南极", "text:随便一句"]) need(tipHtml(key).length > 0, "没有描述：" + key);
   need(defenseRowHtml().split("<button").length === 7, "防御那一排不是六个");

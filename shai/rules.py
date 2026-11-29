@@ -16,7 +16,7 @@ from .data import (
     ALL_INNER_NAMES, CHARACTERS, CONTROL_STATUSES, DAMAGE_STATUSES, FIRE_SKILL_NAMES, ICE_SKILL_NAMES,
     INNER_VALUES, LEARN_MULTIPLIER,
     LEARN_THRESHOLDS, MAX_INNER_LEVEL, MAX_LEARNED_INNER, SCENES, SELF_BUFFS, SURE_HIT_IDS, VERTICAL_SCENES,
-    STOLEN_BY_FLUKE, accelerator_level, is_signature,
+    STOLEN_BY_FLUKE, accelerator_level, character_base_damage, is_signature,
 )
 from .model import Fighter, Parasite, RuleError, Status
 
@@ -114,21 +114,10 @@ class Rules:
     # ---------- 伤害 ----------
 
     def character_damage(self, actor: Fighter, spec: dict[str, Any]) -> int:
-        name = spec["name"]
         if spec["effect"] == "accelerator":
             level = accelerator_level(int(actor.devices.get("粒子加速器", 0)))
             return int(level["damage"]) if level else 0
-        if actor.name == "灵力圣使" and name == "圣六式空凌":
-            return 90000
-        if actor.name == "范仲淹" and name == "洪水":
-            return 80000
-        if actor.name == "牛顿" and name == "麒麟芒星":
-            return 90000
-        if actor.name == "龙王" and name in {"寒潮", "地震", "台风"}:
-            return 50000
-        if actor.name == "肥龙王" and spec["id"] in {"8", "9", "10", "11"}:
-            return 80000
-        return int(spec["damage"])
+        return character_base_damage(actor.name, spec)          # 人物固有的不同，和技能卡、图鉴用的是同一处
 
     def deal_skill_damage(self, actor: Fighter, target: Fighter, spec: dict[str, Any], base: int,
                           repetitions: int, prechecked: bool = False) -> int:

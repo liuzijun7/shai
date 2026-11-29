@@ -175,7 +175,10 @@ class Battle(Rules, Actions, TurnStart, Forms):
             spec = _OXYGEN if action_id == "sys_collect_oxygen" else SKILLS[action_id]
             reason = blocked_all or self._illegal_reason(actor, target, spec)
             entry = {**spec, "tier": self._tier(actor, spec), "legal": reason is None, "reason": reason or "",
-                     "warning": self._warning(target, spec)}
+                     "warning": self._warning(target, spec),
+                     # 网页上技能卡写的威力和说明框用哪个人物的版本（雨晨 2026-11-29：显示“现在这个人物”的数）。
+                     # 不改 damage：选好的招就是这一条，结算还照原来的走。
+                     "power": self.character_damage(actor, spec), "user": actor.name}
             if spec["target"] == "enemy" and spec["action_kind"] == "skill" and spec["effect"] not in NO_SELF_EFFECTS:
                 # 打自己：不看够不够得着，别的限制（被封、东西不够）照旧
                 self_reason = blocked_all or self._illegal_reason(actor, actor, spec)

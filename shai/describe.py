@@ -8,7 +8,10 @@
 - ``flag``：先手、必中这类标记；
 - ``stat``：威力、用什么防御能防住；
 - ``text``：特效；
-- ``note``：某个人物用的时候不一样的地方。
+- ``note``：补充的话。
+
+某个人物用起来不一样的招（龙王的寒潮、牛顿的麒麟芒星……），通用的说明里不写；
+每个人物自己的版本另外算好放在 ``users`` 里：对战里显示正在用的那个人物的版本，图鉴里列在“谁用不一样”下面。
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from .data import (
     EVOLVE_AFTER_TURNS, EVOLVE_AT_LIVES, EVOLVED_NAMES, FIRST_STRIKE_IDS, HIDDEN_SKILL_IDS, INNER_VALUES,
     LEARN_MULTIPLIER, LEARN_THRESHOLDS, NOT_YET_IMPLEMENTED_SKILLS, SCENES, SEAL_BY_ATTRIBUTE, SELECTABLE_NAMES,
     SELF_BUFFS, SIGNATURE_SKILL_NAMES, SKILLS, SPACE, SURE_HIT_IDS, TRUE_BODY_ID, UNBLOCKABLE_CHARACTERS, UNIVERSE_NAMES, UP_REACH,
+    character_base_damage, character_skill_ids, is_signature,
 )
 
 Line = tuple[str, str]
@@ -203,21 +207,28 @@ SKILL_TEXT: dict[str, list[str]] = {
     "x21": ["用一次神树长一次，在雨林深处一次长两次。", "长满 10 次以后，你所有的神技不再限“每条命一次”。", "神树记在玩家身上，换了人物也还在。"],
 }
 
-# 某个人物用的时候不一样的地方。
-USER_NOTES: dict[str, list[str]] = {
-    "2": ["牛顿用：威力 9 万。"],
-    "6": ["灵力圣使用：威力 9 万，自己升两层。"],
-    "8": ["范仲淹、肥龙王用：威力 8 万。"],
-    "9": ["龙王用：威力 5 万，对手一次掉 4 层。", "肥龙王用：威力 8 万。"],
-    "10": ["龙王用：威力 5 万，再昏睡 3 回合。", "肥龙王用：威力 8 万。"],
-    "11": ["肥龙王用：威力 8 万。"],
-    "15": ["生化大师、猪带小天王用：虫子每多待一回合，多吸 10%。"],
-    "19": ["肥饕餮用：吸 100%。"],
-    "24": ["达伽马用：不用花东西，不限次数，用完也不封喉。"],
-    "28": ["生化大师、猪带小天王用：不点燃，改成一半的可能直接打掉对手这条命。"],
-    "29": ["生化大师、猪带小天王用：对手直接昏睡 5 回合。"],
-    "x24": ["龙王用的是他自己的台风：威力 5 万，清空对手的物品。"],
+# 某个人物用的时候和通用版不一样的地方（雨晨 2026-11-29 同意：按人物分开写）。照 actions.py 里按人物分开的结算写。
+# 威力不写在这里：从 data.character_base_damage 取，和规则引擎真正打出来的是同一处。
+# 必中、用完不封喉从“是不是他的大招”（data.is_signature）算出来，也不写在这里。
+# replace：通用说明里要换掉的句子（换成 None 就是去掉）；add：加上的句子。
+_BIO = ("生化大师", "猪带小天王")
+VARIANTS: dict[str, dict[str, dict[str, Any]]] = {
+    "6": {"灵力圣使": {"replace": {"打完自己往上升一层。": "打完自己往上升两层。"}}},
+    "9": {"龙王": {"replace": {"对手往下掉一层。": "对手一次往下掉 4 层。"}}},
+    "10": {"龙王": {"add": ["再昏睡 3 回合。"]}},
+    "15": {name: {"add": ["虫子每多待一回合，多吸 10%。"]} for name in _BIO},
+    "19": {"肥饕餮": {"replace": {"吸走对手体力上限的 80% 给自己，可以超过自己的上限。": "吸走对手体力上限的 100% 给自己，可以超过自己的上限。"}}},
+    "24": {"达伽马": {"replace": {"要花 5 个星体能量和 1 个超新星。": None, "每条命只能用一次。": None},
+                     "add": ["不用花东西，不限次数，用完也不封喉。"]}},
+    "28": {name: {"replace": {"对手【点燃】2 回合：每回合烧掉当前体力的三分之一。": "不点燃，改成一半的可能直接打掉对手这条命。"}}
+           for name in _BIO},
+    "29": {name: {"replace": {"对手过两个回合以后昏睡 5 回合。": "对手直接昏睡 5 回合（不用等两个回合；对手身上有烧伤或点燃也不多扣体力）。",
+                              "对手身上有烧伤或点燃时，先扣体力上限的一半。": None}} for name in _BIO},
+    # 龙王的台风在规则里是他自己的一个招（c_dragon_typhoon），图鉴里并进“台风”这一条。它自己的说明照它自己的数据写，这里只补图鉴那一行要提的。
+    "x24": {"龙王": {"add": ["对手除了氧气以外的物品全部清空。"]}},
 }
+# 规则里单独是一个招、图鉴里并进同名通用招的：龙王自己的台风并进“台风”。
+ALIASES = {"c_dragon_typhoon": "x24"}
 
 DEFENSE_NAME = {1: "防御 1", 2: "防御 2", 3: "防御 3", 4: "防御 4", "j": "平面镜", "s": "憋神技"}
 _OXYGEN_CARD = {
@@ -244,7 +255,8 @@ def _sentences(text: str) -> list[str]:
     return [part + "。" for part in text.replace("。 ", "。").split("。") if part.strip()]
 
 
-def skill_lines(spec: dict[str, Any]) -> list[Line]:
+def skill_lines(spec: dict[str, Any], damage: int | None = None) -> list[Line]:
+    """一个招的说明（通用版）。damage：威力写多少，不给就是招本身的数。"""
     skill_id, attributes = spec["id"], tuple(spec["attributes"])
     shen = "神技" in attributes
     hits_foe = spec["target"] == "enemy" or spec["effect"] == "self_status_and_damage"
@@ -259,8 +271,9 @@ def skill_lines(spec: dict[str, Any]) -> list[Line]:
         lines.append(("flag", "　".join(flags)))
 
     stat = []
-    if spec["damage"]:
-        stat.append(f"威力 {wan(spec['damage'])}")
+    damage = spec["damage"] if damage is None else damage
+    if damage:
+        stat.append(f"威力 {wan(damage)}")
     if spec["action_kind"] == "skill" and hits_foe:
         defense = spec["defense"]
         if defense == "j":
@@ -299,14 +312,91 @@ def skill_lines(spec: dict[str, Any]) -> list[Line]:
         lines.append(("text", "每条命只能用一次。"))
     if "特技" in attributes and spec["action_kind"] == "skill" and not spec.get("character"):
         lines.append(("text", "特技用完，自己封喉 3 回合；自己的大招不算。"))
-    lines += [("note", text) for text in USER_NOTES.get(skill_id, [])]
-    owners = [name for name, names in SIGNATURE_SKILL_NAMES.items() if spec["name"] in names]
-    if owners and not spec.get("character") and hits_foe and "必中" not in flags:
-        lines.append(("note", f"是{'、'.join(owners)}的大招：他{'们' if len(owners) > 1 else ''}用的时候必中。"))
     return lines
 
 
-def skill_card(spec: dict[str, Any]) -> dict[str, Any]:
+def _defense_phrase(defense: Any) -> str:
+    if defense == "j":
+        return "只有平面镜能防"
+    if defense == "s":
+        return "只有憋神技能防"
+    return "什么防御都防不住" if defense is None else f"{DEFENSE_NAME[defense]} 能防住"
+
+
+def user_version(spec: dict[str, Any], name: str, own: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """name 这个人物用 spec 这个招时的版本：{"name", "summary", "lines"}。和通用版一样就返回 None。
+
+    own：规则里给这个人物单独做的那个招（龙王的台风），没有就是 spec 自己。
+    lines：对战里这个人物看到的说明框，不同之处直接写进效果，是他的大招就带“必中”。
+    summary：图鉴里“谁用不一样”那一行，只写和通用版不一样的地方。
+    """
+    alias = own is not None
+    own = own or spec
+    hits_foe = own["target"] == "enemy" or own["effect"] == "self_status_and_damage"
+    damage = character_base_damage(name, own)
+    variant = VARIANTS.get(spec["id"], {}).get(name, {})
+    signature = hits_foe and is_signature(name, own)
+    generic = skill_lines(spec)
+    generic_sure = any(style == "flag" and "必中" in text for style, text in generic)
+    if not alias and spec.get("character"):
+        return None                                     # 专属招本来就是这个人物的，没有通用版
+    if not alias and damage == int(spec["damage"]) and not variant and not (signature and not generic_sure):
+        return None
+    replace = variant.get("replace", {})
+    chokes = lambda s: "特技" in s["attributes"] and not s.get("character")          # noqa: E731  用完封喉
+    no_choke = chokes(spec) and (not chokes(own) or signature)
+    if alias:
+        lines = skill_lines(own)
+    else:
+        lines = []
+        for style, text in skill_lines(spec, damage):
+            if style == "text" and text in replace:
+                if replace[text] is None:
+                    continue
+                text = replace[text]
+            if style == "text" and no_choke and text.startswith("特技用完"):
+                continue
+            lines.append((style, text))
+        # 加上的句子放在特效后面、“打得到哪儿”“每条命一次”这些通用的尾巴前面
+        tail = ("对手在", "不看距离", "每条命只能用一次", "特技用完")
+        at = next((i for i, (style, text) in enumerate(lines) if style == "text" and text.startswith(tail)), len(lines))
+        lines[at:at] = [("text", text) for text in variant.get("add", [])]
+        if signature and not generic_sure:
+            if lines and lines[0][0] == "flag":
+                lines[0] = ("flag", lines[0][1] + "　必中")
+            else:
+                lines.insert(0, ("flag", "必中"))
+    parts = []
+    if damage != int(spec["damage"]):
+        parts.append(f"威力 {wan(damage)}")
+    if alias and own["defense"] != spec["defense"]:
+        parts.append(_defense_phrase(own["defense"]))
+    parts += [new for new in replace.values() if new] + list(variant.get("add", []))
+    if no_choke and not any("不封喉" in part for part in parts):
+        parts.append("用完不封喉")
+    summary = "，".join(part.rstrip("。") for part in parts)
+    summary = (summary + "。" if summary else "") + ("必中。" if (signature or alias) and not generic_sure else "")
+    return {"name": name, "summary": summary, "lines": lines}
+
+
+def skill_users() -> dict[str, list[dict[str, Any]]]:
+    """每个招：哪些人物用起来不一样，各自的版本。按人物表的顺序。"""
+    users: dict[str, list[dict[str, Any]]] = {}
+    for character in CHARACTERS.values():
+        name = character["name"]
+        if name in DEFERRED_NAMES:
+            continue
+        for skill_id in character_skill_ids(character):
+            if skill_id not in SKILLS:
+                continue
+            base = ALIASES.get(skill_id)
+            version = user_version(SKILLS[base], name, SKILLS[skill_id]) if base else user_version(SKILLS[skill_id], name)
+            if version and not any(v["name"] == name for v in users.get(base or skill_id, [])):
+                users.setdefault(base or skill_id, []).append(version)
+    return users
+
+
+def skill_card(spec: dict[str, Any], users: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     attributes = list(spec["attributes"])
     return {
         "id": spec["id"], "name": spec["name"], "kind": skill_kind(spec), "attributes": attributes,
@@ -316,6 +406,8 @@ def skill_card(spec: dict[str, Any]) -> dict[str, Any]:
                                                  ("无属性" if skill_kind(spec) == "技能" else skill_kind(spec))),
         "damage": int(spec["damage"]), "defense": spec["defense"], "character": spec.get("character"),
         "lines": skill_lines(spec),
+        "users": users or [],                   # 谁用不一样：图鉴列出来；对战里按正在用的人物换说明框
+        "alias_of": ALIASES.get(spec["id"]),    # 图鉴和搜索里不单独列（龙王的台风并进“台风”）
     }
 
 
@@ -495,10 +587,11 @@ def scene_lines(name: str) -> list[Line]:
 
 def codex() -> dict[str, Any]:
     """网页图鉴和悬浮描述框要的全部文字。内容只跟规则数据有关，和哪一局没有关系。"""
+    users = skill_users()
     characters = sorted(CHARACTERS.values(), key=lambda c: (
         ["可以选的人物", "进化形态", "真身", "还没开放"].index(character_card(c)["group"])))
     return {
-        "skills": [skill_card(spec) for spec in all_skill_specs()],
+        "skills": [skill_card(spec, users.get(spec["id"])) for spec in all_skill_specs()],
         "characters": [character_card(c) for c in characters if c["name"] not in DEFERRED_NAMES],
         "inner": [inner_card(name) for name in INNER_VALUES],
         "statuses": [{"name": name, "good": name in GOOD_STATUSES, "text": text + "。"} for name, text in STATUS_TEXT.items()],

@@ -633,7 +633,7 @@ class Room:
     def _action_view(action: dict[str, Any]) -> dict[str, Any]:
         keys = ("id", "name", "attributes", "damage", "statuses", "defense", "distance", "target",
                 "effect", "description", "character", "action_kind", "tier", "legal", "reason", "warning",
-                "self_ok", "self_reason",
+                "self_ok", "self_reason", "power", "user",
                 "inner", "progress", "next", "level")
         return {k: action.get(k) for k in keys}
 

@@ -520,6 +520,11 @@ button.pc:hover:not(:disabled):not([aria-pressed="true"]) { border-color: #e4f3f
 .cxdetail .dtext { flex: 1; min-height: 0; padding: 14px 16px 0; gap: 8px; }
 .cxdetail .dtext .t-note { font-size: 15px; color: #b9d2ff; }
 .cxdetail .dtext .t-stat { color: #7cc4ff; }
+/* 谁用不一样：浅色小标题，下面一个人物一行，左边浅金色的名字、右边白字，行与行之间一条细线 */
+.cxdetail .whobar { margin-top: 10px; flex: none; }
+.cxdetail .who1 { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 4px 4px 6px; border-bottom: 1px solid rgba(126, 176, 255, .25); font-size: 15.5px; line-height: 1.6; }
+.cxdetail .who1 b { color: #ffe9a6; }
+.cxdetail .whonote { margin-top: 2px; font-size: 13.5px; line-height: 1.6; color: #b9d2ff; }
 /* 对手下线的提醒 */
 .gwin { left: 500px; top: 300px; width: 600px; height: 280px; }
 .gwin .wbody { padding: 22px 30px; display: flex; flex-direction: column; gap: 12px; font-size: 17px; }

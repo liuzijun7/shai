@@ -337,6 +337,24 @@ def character_skill_ids(character_data: dict) -> tuple[str, ...]:
     return COMMON_SKILL_IDS + shared + SYSTEM_ACTION_IDS + extra
 
 
+def character_base_damage(character_name: str, spec: dict) -> int:
+    """这个人物用这个招的威力：人物固有的不同（龙王的寒潮 5 万、牛顿的麒麟芒星 9 万……）。
+    规则引擎算伤害（rules.character_damage）、对战里技能卡上的数、图鉴里“谁用不一样”都从这里取，所以写的和打出来的一样。
+    狂龙、蛮力、暴击、场景、灵力圣使的魔法加倍这些另外算的加成不在这里。"""
+    name = spec["name"]
+    if character_name == "灵力圣使" and name == "圣六式空凌":
+        return 90000
+    if character_name == "范仲淹" and name == "洪水":
+        return 80000
+    if character_name == "牛顿" and name == "麒麟芒星":
+        return 90000
+    if character_name == "龙王" and name in {"寒潮", "地震", "台风"}:
+        return 50000
+    if character_name == "肥龙王" and spec["id"] in {"8", "9", "10", "11"}:
+        return 80000
+    return int(spec["damage"])
+
+
 def is_signature(character_name: str, spec: dict) -> bool:
     """这个招是不是这个人物的大招：他的专属招，或者在他手里改了数值的通用招。
 
