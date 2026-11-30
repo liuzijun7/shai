@@ -103,6 +103,11 @@ async function loadCodex() {
     CODEX = c;
   } catch (e) { /* 读不到说明文字：悬浮框不出，别的照常 */ }
 }
+// 一个招在正在用它的那个人物手里的版本（图鉴数据里“谁用不一样”的那一项）。和通用版一样、或者老服务器没有这些数据，就是 null。
+const userVersion = (a) => {
+  const c = a && codexIndex.skill[a.id];
+  return (c && a.user && (c.users || []).find((u) => u.name === a.user)) || null;
+};
 const tipLines = (lines) => (lines || []).map(([style, text]) => `<span class="t-${style}">${esc(text)}</span>`).join("");
 const tipHead = (name, tag) => `<span class="t-head"><b>${esc(name)}</b>${tag ? "（" + esc(tag) + "）" : ""}</span>`;
 const innerLine = (name, level) => {
@@ -129,7 +134,7 @@ function tipHtml(key) {
       html = tipHead(a.name, "换人") + `<span class="t-text">换人占这个回合的出招，比所有的招都先生效。</span>` + tipLines(c && c.lines);
     } else {
       // 这个人物用起来不一样的招（龙王的寒潮……）：说明框显示他自己的版本（服务器在 a.user 里写了是谁在用）
-      const c = codexIndex.skill[a.id], own = c && a.user && (c.users || []).find((u) => u.name === a.user);
+      const c = codexIndex.skill[a.id], own = userVersion(a);
       html = c ? tipHead(c.name, c.tag) + tipLines(own ? own.lines : c.lines)
         : tipHead(a.name, (a.attributes || []).join("+")) + (a.description ? `<span class="t-text">${esc(a.description)}</span>` : "");
       if (/^已经造了/.test(a.description || "")) html += `<span class="t-stat">${esc(a.description.split("。")[0])}。</span>`;
@@ -138,7 +143,10 @@ function tipHtml(key) {
     else if (live && !self && a.warning) html += `<span class="t-warn">${esc(a.warning)}。</span>`;
     return html;
   }
-  if (kind === "skill") { const c = codexIndex.skill[id]; return c ? tipHead(c.name, c.tag) + tipLines(c.lines) : ""; }
+  if (kind === "skill") {                        // 不在对战里：通用版，再加“谁用不一样”
+    const c = codexIndex.skill[id];
+    return c ? tipHead(c.name, c.tag) + tipLines(c.lines) + (c.users || []).map((u) => `<span class="t-note">${esc(u.name)}：${esc(u.summary)}</span>`).join("") : "";
+  }
   if (kind === "soul") { const c = codexIndex.char[id]; return c ? tipHead(c.name, "魂印") + tipLines(c.lines) : ""; }
   if (kind === "bench") {                        // 场下的人物：体力、身上的虫子，再加魂印
     const [side, index] = id.split(":"), p = S && S.view && S.view.players[side], f = p && p.team[+index];
@@ -747,9 +755,12 @@ function cardHtml(a, q, first) {
     row1 = res && f.resources && res in f.resources ? mvRow("现有", f.resources[res] + " 个") : mvRow("物品", a.action_kind === "build" ? "造一下" : "用一次");
     row2 = a.target === "enemy" ? mvRow("防御", defenseCell(a)) : "";
   } else {
-    const st = (a.statuses || [])[0];
-    const power = a.power != null ? a.power : a.damage;      // 这个人物用的威力（龙王的寒潮写 5 万）；老服务器没有 power 就用通用的数
-    row1 = power ? mvRow("威力", wan(power)) : st ? mvRow("特效", esc(st[0]) + " " + st[1] + " 回合") : mvRow("威力", "—");
+    // 这个人物用起来不一样的招：威力用他的（龙王的寒潮写 5 万），特效也用他的（生化大师的硫酸不点燃）。
+    // 老服务器没有这些字段就照原来的通用数。
+    const own = userVersion(a), st = ((own && own.statuses) || a.statuses || [])[0];
+    const power = a.power != null ? a.power : a.damage;
+    row1 = power ? mvRow("威力", wan(power)) : own && own.card ? mvRow(esc(own.card[0]), esc(own.card[1]))
+      : st ? mvRow("特效", esc(st[0]) + " " + st[1] + " 回合") : mvRow("威力", "—");
     row2 = mvRow("防御", defenseCell(a));
   }
   // 现在用不了的招：第二行换成用不了的原因

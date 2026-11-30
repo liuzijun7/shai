@@ -220,8 +220,8 @@ VARIANTS: dict[str, dict[str, dict[str, Any]]] = {
     "19": {"肥饕餮": {"replace": {"吸走对手体力上限的 80% 给自己，可以超过自己的上限。": "吸走对手体力上限的 100% 给自己，可以超过自己的上限。"}}},
     "24": {"达伽马": {"replace": {"要花 5 个星体能量和 1 个超新星。": None, "每条命只能用一次。": None},
                      "add": ["不用花东西，不限次数，用完也不封喉。"]}},
-    "28": {name: {"replace": {"对手【点燃】2 回合：每回合烧掉当前体力的三分之一。": "不点燃，改成一半的可能直接打掉对手这条命。"}}
-           for name in _BIO},
+    "28": {name: {"replace": {"对手【点燃】2 回合：每回合烧掉当前体力的三分之一。": "不点燃，改成一半的可能直接打掉对手这条命。"},
+                  "card": ("特效", "一半秒杀")} for name in _BIO},       # card：技能卡第一行写什么（这个招没有威力时）
     "29": {name: {"replace": {"对手过两个回合以后昏睡 5 回合。": "对手直接昏睡 5 回合（不用等两个回合；对手身上有烧伤或点燃也不多扣体力）。",
                               "对手身上有烧伤或点燃时，先扣体力上限的一半。": None}} for name in _BIO},
     # 龙王的台风在规则里是他自己的一个招（c_dragon_typhoon），图鉴里并进“台风”这一条。它自己的说明照它自己的数据写，这里只补图鉴那一行要提的。
@@ -376,7 +376,10 @@ def user_version(spec: dict[str, Any], name: str, own: dict[str, Any] | None = N
         parts.append("用完不封喉")
     summary = "，".join(part.rstrip("。") for part in parts)
     summary = (summary + "。" if summary else "") + ("必中。" if (signature or alias) and not generic_sure else "")
-    return {"name": name, "summary": summary, "lines": lines}
+    # 技能卡第一行用（招没有威力时写第一个特效）：通用说明里被换掉、去掉的那几个对手的状态，这个人物用的时候没有
+    gone = {old.split("【", 1)[1].split("】", 1)[0] for old in replace if old.startswith("对手【")}
+    statuses = [[status, turns] for status, turns in own["statuses"] if status not in gone]
+    return {"name": name, "summary": summary, "lines": lines, "statuses": statuses, "card": variant.get("card")}
 
 
 def skill_users() -> dict[str, list[dict[str, Any]]]:

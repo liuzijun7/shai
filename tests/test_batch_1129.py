@@ -83,6 +83,25 @@ class CodexHasOneEntryPerName(unittest.TestCase):
                 self.assertNotIn("用：", text, s["name"])
                 self.assertNotIn("的大招：", text, s["name"])
 
+    def test_removed_statuses_are_not_on_that_characters_card(self):
+        for skill_id, people in VARIANTS.items():
+            for name, variant in people.items():
+                gone = {old.split("【", 1)[1].split("】", 1)[0] for old in variant.get("replace", {}) if old.startswith("对手【")}
+                if not gone:
+                    continue
+                version = next(u for u in self.by_id[skill_id]["users"] if u["name"] == name)
+                self.assertFalse(gone & {status for status, _ in version["statuses"]}, (skill_id, name))
+        acid = next(u for u in self.by_id["28"]["users"] if u["name"] == "生化大师")
+        self.assertEqual((acid["statuses"], acid["card"]), ([], ("特效", "一半秒杀")))
+
+    def test_bio_master_acid_does_not_burn(self):
+        b = Battle(["生化大师"], ["范仲淹"], seed=1, true_body=False)
+        b.choose("A", "28")
+        b.choose("B", "d1")
+        while b.pending:
+            b.answer("B" if b.pending["kind"] == "zei" else b.pending["options"][0]["id"])     # 贼输了：没有秒杀
+        self.assertNotIn("点燃", b.fighter("B").statuses)
+
     def test_every_replaced_sentence_exists(self):
         for skill_id, people in VARIANTS.items():
             generic = [t for _, t in skill_lines(SKILLS[skill_id])]

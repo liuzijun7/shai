@@ -71,6 +71,12 @@ const code = fs.readFileSync(path.join(root, "web/stage.js"), "utf8") + "\n" + f
   need(dragonTip.includes("再昏睡 3 回合") && dragonTip.includes("必中") && !dragonTip.includes("龙王用") && !dragonTip.includes("肥龙王"), "龙王的寒潮说明框不是他自己的版本");
   S.actions[coldAt] = cold;
   need(!tipHtml("act:10").includes("再昏睡 3 回合"), "别的人物也看到了龙王的寒潮");
+  // 生化大师的硫酸不点燃：卡上的特效不能写点燃
+  const acidAt = S.actions.findIndex((a) => a.id === "28"), acid = S.actions[acidAt];
+  need(acidAt >= 0 && /点燃/.test(cardHtml(acid, "", false)), "别的人物的硫酸卡上没写点燃");
+  const bioAcid = Object.assign({}, acid, { user: "生化大师", power: 0 });
+  need(!/点燃/.test(cardHtml(bioAcid, "", false)) && /一半秒杀/.test(cardHtml(bioAcid, "", false)), "生化大师的硫酸卡上还写着点燃");
+  need(tipHtml("skill:10").includes("龙王：威力 5 万"), "图鉴外面的寒潮说明框没有“谁用不一样”");
   need(codexItems("招式").filter((it) => it.name === "台风").length === 1, "图鉴里不止一条台风");
   need(searchRank("台风", pyOf({ id: "c_dragon_typhoon", action_kind: "skill" }), "tf") >= 0, "打 tf 搜不到龙王的台风");
   need(tipHtml("skill:c_dragon_typhoon").includes("物品全部清空"), "龙王的台风没有说明框");
