@@ -110,6 +110,8 @@ class Actions:
             return self.after_special(actor, spec)
         if effect == "three_hits":                      # 排山倒海：三下各贼一次，赢了才打中
             if self.blocked_by_immunity(actor, target, spec):
+                if actor is not target and self.drains_on_air(actor, spec):
+                    return self.air_strike(actor, target, spec, "对手无敌或免疫，打不到他", shown=True)
                 return self.after_special(actor, spec)
             sure = actor is target or "必中" in traits or actor.has_status("心眼")
             series = self.series_start(target)
@@ -125,6 +127,8 @@ class Actions:
         if effect == "self_status_and_damage":
             if self.skill_hits(actor, target, spec) and not self.blocked_by_immunity(actor, target, spec):
                 self.deal_skill_damage(actor, target, spec, base, reps, prechecked=True)
+            elif actor is not target and self.drains_on_air(actor, spec):
+                self.air_strike(actor, target, spec, "打不到对手", shown=True, finish=False)
             else:
                 self._log(f"【{spec['name']}】没有影响到{L(target)}。")
             for name, turns in spec["statuses"]:
@@ -147,20 +151,18 @@ class Actions:
             return self.after_special(actor, spec)
         if spec["target"] == "enemy":
             # 先看这个招对他有没有用。没用就不用为“躲不躲得开”贼了。
+            # 吸血的招打不到对手（对手无敌或免疫、被躲开）：打在空气上照样回血（雨晨 2026-11-30）。
             if self.blocked_by_immunity(actor, target, spec):
+                if actor is not target and self.drains_on_air(actor, spec):
+                    return self.air_strike(actor, target, spec, "对手无敌或免疫，打不到他", shown=True)
                 return self.after_special(actor, spec)
             if self.only_filtered_statuses(actor, target, spec):
                 return self.after_special(actor, spec)
             if not self.skill_hits(actor, target, spec):
+                if actor is not target and self.drains_on_air(actor, spec):
+                    return self.air_strike(actor, target, spec, "被躲开了", shown=True)
                 return self.after_special(actor, spec)
-        if effect == "sunspot":
-            actor.resources["星体能量"] -= 3
-        if effect == "planet":
-            actor.resources["超新星"] -= 1
-            actor.resources["星体能量"] -= 3
-        if effect == "gamma" and actor.name != "达伽马":
-            actor.resources["超新星"] -= 1
-            actor.resources["星体能量"] -= 5
+        self.pay_costs(actor, spec)
 
         if effect == "swap_hp":
             actor.hp, target.hp = target.hp, actor.hp
@@ -171,10 +173,9 @@ class Actions:
             self.check_death(target, actor.side, "换血")
             return
         if effect == "ultimate_drain":
-            ratio = 1.0 if actor.name == "肥饕餮" else 0.8
-            dealt = self.apply_nonbasic_damage(actor, target, int(target.max_hp * ratio), "究极吸取")
-            if dealt:
-                self.heal(actor, dealt, "究极吸取", over_cap=True)
+            full = int(target.max_hp * self.drain_ratio(actor))
+            dealt = self.apply_nonbasic_damage(actor, target, full, "究极吸取")
+            self.heal(actor, self.drain_heal_amount(full, dealt, hit=True), "究极吸取", over_cap=True)
             return self.after_special(actor, spec)
         if effect == "xray":
             self.ray(actor, target, 5, "X光")       # 扣当前体力的 1/8，累计辐射 5 次；氪屏障、免疫辐射都挡；幻影不重复
@@ -225,21 +226,12 @@ class Actions:
             self.add_parasite(target, "蚂蟥", 3 * reps, actor.side)
             return self.after_special(actor, spec)
         if effect == "taotie_fang":
-            total, series = 0, self.series_start(target)
+            total, series, tally = 0, self.series_start(target), {"full": 0}
             for _ in range(2 * reps):
                 if self.series_over(target, series):
                     break
-                total += self.deal_skill_damage(actor, target, spec, base, 1, prechecked=True)
-            actor.hp += total
-            if "华支睾吸虫" in actor.parasites:           # 被华支睾吸虫寄生：体力不能超过上限，也不能加命
-                actor.hp = min(int(actor.hp), int(actor.max_hp))
-            if actor.hp > actor.max_hp:
-                actor.lives_total += 1
-                actor.lives_remaining += 1
-                actor.hp = int(actor.max_hp)
-                self._log(f"{L(actor)}突破上限，增加一条命。")
-            if total:
-                self._emit("heal", side=actor.side, amount=total, reason="饕餮牙", **self.vitals(actor))
+                total += self.deal_skill_damage(actor, target, spec, base, 1, prechecked=True, tally=tally)
+            self.taotie_heal(actor, self.drain_heal_amount(tally["full"], total, hit=True))
             for name, turns in spec["statuses"]:        # 燃烧饕餮牙：再加点燃
                 self.apply_status(target, name, self.duration(actor, spec, turns), actor.side)
             return self.after_special(actor, spec)
@@ -326,6 +318,63 @@ class Actions:
             self.set_scene(target, "黑暗之城深处", "被台风刮进黑暗之城深处")
         self.after_special(actor, spec)
 
+
+    def pay_costs(self, actor: Fighter, spec: dict[str, Any]) -> None:
+        """出招要花的东西：太阳黑子爆、行星撞地球、伽马射线（达伽马不花）。"""
+        effect = spec["effect"]
+        if effect == "sunspot":
+            actor.resources["星体能量"] -= 3
+        if effect == "planet":
+            actor.resources["超新星"] -= 1
+            actor.resources["星体能量"] -= 3
+        if effect == "gamma" and actor.name != "达伽马":
+            actor.resources["超新星"] -= 1
+            actor.resources["星体能量"] -= 5
+
+    def taotie_heal(self, actor: Fighter, amount: int) -> None:
+        """饕餮牙、燃烧饕餮牙吸到的体力：可以超过上限，超过了就多一条命（被华支睾吸虫寄生时不行）。"""
+        if amount <= 0 or actor.defeated:
+            return
+        actor.hp += amount
+        if "华支睾吸虫" in actor.parasites:           # 被华支睾吸虫寄生：体力不能超过上限，也不能加命
+            actor.hp = min(int(actor.hp), int(actor.max_hp))
+        if actor.hp > actor.max_hp:
+            actor.lives_total += 1
+            actor.lives_remaining += 1
+            actor.hp = int(actor.max_hp)
+            self._log(f"{self.label(actor)}突破上限，增加一条命。")
+        self._emit("heal", side=actor.side, amount=amount, reason="饕餮牙", **self.vitals(actor))
+
+    def air_strike(self, actor: Fighter, target: Fighter, spec: dict[str, Any], why: str,
+                   shown: bool = False, finish: bool = True) -> None:
+        """打空气（雨晨 2026-11-30）：吸血的招打不到对手时，对手什么都不受（不掉体力，不加特效）；出招的人照全额回血。
+        要花的东西、用完以后的事（特技封喉）照常。出招的人这边的加成和幻影照算，暴击照常贼。
+        shown：对手头上已经出过字了（防住了、无效、Miss），这里不再出 Miss。finish：要不要在这里处理“用完以后”。"""
+        if not shown:
+            self._emit("miss", side=target.side, skill=spec["name"])
+        self._log(f"{self.label(actor)}的【{spec['name']}】{why}，打在空气上，照样吸血。")
+        self.pay_costs(actor, spec)
+        effect, base = spec["effect"], self.character_damage(actor, spec)
+        reps = 1 if effect in {"laser", "xray"} else self.effect_repetitions(actor)
+
+        def swing(count: int) -> int:                # 出招的人这边算出来的伤害；道威每一下都回
+            full = 0
+            for _ in range(count):
+                amount = int(round(base * self.attack_multiplier(actor, spec))) if base > 0 else 0
+                full += amount
+                if actor.has_status("道威"):
+                    self.heal(actor, self.drain_heal_amount(amount, 0, hit=False), "道威")
+            return full
+
+        if effect == "taotie_fang":
+            self.taotie_heal(actor, self.drain_heal_amount(swing(2 * reps), 0, hit=False))
+        elif effect == "ultimate_drain":
+            full = int(target.max_hp * self.drain_ratio(actor))
+            self.heal(actor, self.drain_heal_amount(full, 0, hit=False), "究极吸取", over_cap=True)
+        else:
+            swing(reps)
+        if finish:
+            self.after_special(actor, spec)
 
     LASER_SLEEP = "昏睡"                     # 激光能选的特效里，除了封八种属性，还有“昏睡 1 回合”
 

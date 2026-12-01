@@ -119,8 +119,57 @@ class Rules:
             return int(level["damage"]) if level else 0
         return character_base_damage(actor.name, spec)          # 人物固有的不同，和技能卡、图鉴用的是同一处
 
+    # ---------- 吸血和打空气（雨晨 2026-11-30） ----------
+    # 吸血的招打不到对手时（够不着、被防住、被躲开、对手无敌或免疫），打在空气上，照样回血，对手什么都不受。
+    # 吸血的招：饕餮牙、燃烧饕餮牙、究极吸取，以及道威状态下有伤害的招。
+
+    DRAIN_EFFECTS = {"taotie_fang", "ultimate_drain"}
+
+    def drains_on_air(self, actor: Fighter, spec: dict[str, Any]) -> bool:
+        """这一招打不到对手时会不会打空气回血。"""
+        if spec["effect"] in self.DRAIN_EFFECTS:
+            return True
+        return actor.has_status("道威") and spec["target"] == "enemy" and self.character_damage(actor, spec) > 0
+
+    @staticmethod
+    def drain_heal_amount(full: int, landed: int, hit: bool) -> int:
+        """吸血的招回多少体力。饕餮牙、燃烧饕餮牙、究极吸取、道威都在这里算，雨晨定了“打中回多少”以后只改这里。
+        full：出招的人这边算出来的数（打空气时照这个回）；landed：真正打到对手身上的数。
+        打空气：全额回（雨晨 2026-11-30）。打中：现在还是打掉多少回多少（主会话正在问雨晨要不要也改成全额）。"""
+        return landed if hit else full
+
+    @staticmethod
+    def drain_ratio(actor: Fighter) -> float:
+        """究极吸取吸对手体力上限的几成。"""
+        return 1.0 if actor.name == "肥饕餮" else 0.8
+
+    def attack_multiplier(self, actor: Fighter, spec: dict[str, Any]) -> float:
+        """出招的人这边的加成：蛮力、狂龙、场景、喝酒、魔法加倍、暴击（要贼的照常贼）。打中和打空气都用这一个。"""
+        multiplier = 1.0
+        level = actor.inner_level("蛮力")
+        if level:
+            multiplier *= 1 + INNER_VALUES["蛮力"][level]
+        if actor.has_status("狂龙"):
+            multiplier *= 3
+        multiplier *= SCENES[actor.scene].get("damage_multiplier", 1)      # 在地心深处的人打别人加倍
+        if actor.counters.get("wine_boost_active"):
+            multiplier *= 2
+        # 魔法的招加倍（灵力圣使）。雨晨 2026-11-22：按魔法的成分算，魔法那一份变 2 倍。
+        # 纯魔法乘 2；两种属性里有魔法乘 1.5；三种（雷神之怒）乘 4/3。圣六式空凌不加倍，灵力圣使用它就是 9 万。
+        attributes = spec["attributes"]
+        if "魔法" in attributes and "魔法2" in self.traits(actor) and spec["id"] != "6":
+            multiplier *= 1 + 1 / len(attributes)
+        crit = actor.inner_level("暴击")
+        if crit and self._chance(INNER_VALUES["暴击"][crit], actor.side, f"{self.label(actor)}的【{spec['name']}】出不出暴击",
+                                 yes="这一下伤害翻倍", no="没有暴击"):
+            multiplier *= 2
+            self._emit("crit", side=actor.side)
+            self._log(f"{self.label(actor)}打出暴击，伤害翻倍。")
+        return multiplier
+
     def deal_skill_damage(self, actor: Fighter, target: Fighter, spec: dict[str, Any], base: int,
-                          repetitions: int, prechecked: bool = False) -> int:
+                          repetitions: int, prechecked: bool = False, tally: dict[str, int] | None = None) -> int:
+        """tally：要的话，把出招的人这边算出来的数（打在对手身上之前）加进 tally["full"]。"""
         if base <= 0:
             return 0
         total = 0
@@ -134,37 +183,21 @@ class Rules:
                 continue
             if not prechecked and not self.skill_hits(actor, target, spec):
                 continue
-            multiplier = 1.0
-            level = actor.inner_level("蛮力")
-            if level:
-                multiplier *= 1 + INNER_VALUES["蛮力"][level]
-            if actor.has_status("狂龙"):
-                multiplier *= 3
-            multiplier *= SCENES[actor.scene].get("damage_multiplier", 1)      # 在地心深处的人打别人加倍
-            if actor.counters.get("wine_boost_active"):
-                multiplier *= 2
-            # 魔法的招加倍（灵力圣使）。雨晨 2026-11-22：按魔法的成分算，魔法那一份变 2 倍。
-            # 纯魔法乘 2；两种属性里有魔法乘 1.5；三种（雷神之怒）乘 4/3。圣六式空凌不加倍，灵力圣使用它就是 9 万。
-            attributes = spec["attributes"]
-            if "魔法" in attributes and "魔法2" in self.traits(actor) and spec["id"] != "6":
-                multiplier *= 1 + 1 / len(attributes)
-            crit = actor.inner_level("暴击")
-            if crit and self._chance(INNER_VALUES["暴击"][crit], actor.side, f"{self.label(actor)}的【{spec['name']}】出不出暴击",
-                                     yes="这一下伤害翻倍", no="没有暴击"):
-                multiplier *= 2
-                self._emit("crit", side=actor.side)
-                self._log(f"{self.label(actor)}打出暴击，伤害翻倍。")
-            amount = int(round(base * multiplier))
+            amount = int(round(base * self.attack_multiplier(actor, spec)))
+            if tally is not None:
+                tally["full"] = tally.get("full", 0) + amount
             iron = target.inner_level("铁布衫")
             if iron:
                 # 雨晨 2026-11-19：级别越高挨得越少。表里的数是“少挨百分之几”（原来的引擎把它当成“只挨百分之几”，写反了）。
                 amount = int(round(amount * (1 - INNER_VALUES["铁布衫"][iron])))
             if "丝袜" in self.traits(target):
                 amount = min(amount, 30000)
+            full = amount
             dealt = self.apply_basic_damage(actor, target, amount, spec["name"])
             total += dealt
-            if dealt > 0 and actor.has_status("道威"):
-                self.heal(actor, dealt, "道威")
+            # 道威：打出多少回多少。被平面镜弹回来落在自己身上的不回（雨晨 2026-11-30 主会话的理解）。
+            if actor.has_status("道威") and getattr(self, "_reflected_by", None) is None:
+                self.heal(actor, self.drain_heal_amount(full, dealt, hit=True), "道威")
             elastic = target.inner_level("弹性形变")
             if dealt > 0 and elastic and not actor.defeated:
                 self.apply_nonbasic_damage(target, actor, int(round(dealt * INNER_VALUES["弹性形变"][elastic])), "弹性形变反弹")

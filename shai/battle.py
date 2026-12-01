@@ -175,7 +175,7 @@ class Battle(Rules, Actions, TurnStart, Forms):
             spec = _OXYGEN if action_id == "sys_collect_oxygen" else SKILLS[action_id]
             reason = blocked_all or self._illegal_reason(actor, target, spec)
             entry = {**spec, "tier": self._tier(actor, spec), "legal": reason is None, "reason": reason or "",
-                     "warning": self._warning(target, spec),
+                     "warning": self._warning(actor, target, spec),
                      # 网页上技能卡写的威力和说明框用哪个人物的版本（雨晨 2026-11-29：显示“现在这个人物”的数）。
                      # 不改 damage：选好的招就是这一条，结算还照原来的走。
                      "power": self.character_damage(actor, spec), "user": actor.name}
@@ -228,8 +228,11 @@ class Battle(Rules, Actions, TurnStart, Forms):
             raise RuleError(action["reason"] or "现在不能执行这个动作。")
         if action["effect"] == "choose_scene" and destination not in SCENES:
             raise RuleError("这个动作需要选一个场景。")
+        actor, foe = self.fighter(side), self.fighter(self.other(side))
         self.choices[side] = {"spec": action, "destination": destination, "on_self": bool(on_self),
-                              "lives": self.fighter(side).lives_remaining}
+                              "lives": actor.lives_remaining,
+                              # 选的时候就够不着（只有吸血的招能这样选）：出招时还够不着，就打空气（雨晨 2026-11-30）
+                              "out_of_reach": not on_self and bool(self._reach_reason(actor, foe, action))}
         step = {"type": "choose", "side": side, "action": action_id, "destination": destination}
         if on_self:
             step["on_self"] = True
@@ -662,6 +665,11 @@ class Battle(Rules, Actions, TurnStart, Forms):
             if spec["effect"] == "big_bang":
                 self._big_bang(side, spec, blocked.get(side))
                 continue
+            if (entries[side].get("out_of_reach") and not entries[side].get("on_self")
+                    and self._reach_reason(actor, target, spec) and self.drains_on_air(actor, spec)):
+                self._emit("move", **self._move_data(actor, target, spec), blocked=True)
+                self.air_strike(actor, target, spec, "够不着对手")
+                continue
             if entries[side].get("on_self"):            # 打自己：不用躲，对手也挡不了；伤害照算
                 self._emit("move", **self._move_data(actor, actor, spec), on_self=True)
                 self._log(f"{self.label(actor)}对自己使用【{spec['name']}】。")
@@ -671,6 +679,8 @@ class Battle(Rules, Actions, TurnStart, Forms):
                 self._emit("move", **self._move_data(actor, target, spec), blocked=True)
                 self._emit("block", side=target.side, attacker=side, by=blocked[side], skill=spec["name"])
                 self._log(f"{self.label(target)}使用【{blocked[side]}】，防住了{self.label(actor)}的【{spec['name']}】。")
+                if self.drains_on_air(actor, spec):     # 吸血的招被防住：打在空气上照样回血（雨晨 2026-11-30）
+                    self.air_strike(actor, target, spec, f"被{blocked[side]}挡住", shown=True)
                 continue
             if side in reflected:
                 self._emit("move", **self._move_data(actor, target, spec), blocked=True)
@@ -970,6 +980,14 @@ class Battle(Rules, Actions, TurnStart, Forms):
             return "没有酒"
         if effect in {"rise_self", "choose_scene"} and actor.has_status("万能胶"):
             return "万能胶使场景无法移动"
+        reach = self._reach_reason(actor, target, spec)
+        if reach and not self.drains_on_air(actor, spec):     # 吸血的招够不着也能出：打空气，只回血（雨晨 2026-11-30）
+            return reach
+        return None
+
+    def _reach_reason(self, actor: Fighter, target: Fighter, spec: dict[str, Any]) -> str | None:
+        """够不着对手的原因；够得着返回 None。"""
+        effect = spec["effect"]
         any_scene = effect == "accelerator" and actor.devices.get("粒子加速器", 0) >= ACCELERATOR_BIG["builds"]
         # 够不够得着（雨晨）：在上面的人默认打得到下面的人；在下面的人默认打不到上面的人，
         # 除非这个招本身能往上打；神技不受限制；能打全宇宙的人物出什么招都打得到。
@@ -986,12 +1004,18 @@ class Battle(Rules, Actions, TurnStart, Forms):
                 return f"够不着：对手在{target.scene}，这个招往上最高只能打到{limit}"
         return None
 
-    def _warning(self, target: Fighter, spec: dict[str, Any]) -> str:
-        """这个招现在出了也没用的原因（对手免疫，或者对手正无敌）。只是提醒，不拦着出。"""
+    def _warning(self, actor: Fighter, target: Fighter, spec: dict[str, Any]) -> str:
+        """这个招现在出了也没用的原因（对手免疫，或者对手正无敌）。只是提醒，不拦着出。
+        吸血的招打不到对手时写“打空气，只回血”。"""
         hits_foe = spec["target"] == "enemy" or spec["effect"] == "self_status_and_damage"
         if not hits_foe or spec["action_kind"] != "skill" or target.defeated:
             return ""
+        drains = self.drains_on_air(actor, spec)
+        if drains and self._reach_reason(actor, target, spec):
+            return "够不着对手，打空气，只回血"
         why = self.immunity_reason(target, spec)
+        if why and drains:
+            return f"对手{why}，打不到他：打空气，只回血"
         if why is None and spec["effect"] is None and int(spec["damage"]) <= 0 and spec["statuses"]                 and "免疫不良" in self.traits(target) and all(name not in SELF_BUFFS for name, _ in spec["statuses"]):
             why = "免疫不良特效"
         return f"对手{why}，这个招现在打他无效" if why else ""
