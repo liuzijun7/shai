@@ -131,12 +131,16 @@ class Rules:
             return True
         return actor.has_status("道威") and spec["target"] == "enemy" and self.character_damage(actor, spec) > 0
 
-    @staticmethod
-    def drain_heal_amount(full: int, landed: int, hit: bool) -> int:
-        """吸血的招回多少体力。饕餮牙、燃烧饕餮牙、究极吸取、道威都在这里算，雨晨定了“打中回多少”以后只改这里。
-        full：出招的人这边算出来的数（打空气时照这个回）；landed：真正打到对手身上的数。
-        打空气：全额回（雨晨 2026-11-30）。打中：现在还是打掉多少回多少（主会话正在问雨晨要不要也改成全额）。"""
-        return landed if hit else full
+    FULL_HEAL_ON_HIT = {"taotie_fang"}      # 打中了也按全额回的招（雨晨 2026-11-30：饕餮牙、燃烧饕餮牙“全额吧”）
+
+    def drain_heal_amount(self, full: int, landed: int, hit: bool, effect: str | None = None) -> int:
+        """吸血的招回多少体力。饕餮牙、燃烧饕餮牙、究极吸取、道威都在这里算。
+        full：出招的人这边算出来的数（加成照算，打在对手身上之前）；landed：真正打到对手身上的数。effect：哪种吸血。
+        - 打空气：全额回（雨晨 2026-11-30）。
+        - 打中：饕餮牙、燃烧饕餮牙也全额回（雨晨 2026-11-30）；究极吸取和道威还是打掉多少回多少（主会话正在问雨晨）。"""
+        if not hit or effect in self.FULL_HEAL_ON_HIT:
+            return full
+        return landed
 
     @staticmethod
     def drain_ratio(actor: Fighter) -> float:

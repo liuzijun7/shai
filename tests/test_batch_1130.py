@@ -37,6 +37,45 @@ class TaotieFangOnAir(unittest.TestCase):
         round_of(b, "t1", "d1")
         self.assertEqual((b.fighter("A").hp, b.fighter("B").hp), (130000, 100000 - 80000))
 
+    # 雨晨 2026-11-30：饕餮牙打中了也按全额回（“全额吧”）。对手那边照常掉，回血都是两下的全额 8 万。
+    def test_hit_on_a_shield_still_heals_in_full(self):
+        b = battle("饕餮", "巫师")                                  # 巫师有 10 万的盾
+        b.fighter("A").hp = 50000
+        round_of(b, "t1", "d1")
+        foe = b.fighter("B")
+        self.assertEqual((foe.shield, foe.hp), (100000 - 80000, foe.max_hp))     # 两下都打在盾上
+        self.assertEqual(b.fighter("A").hp, 130000)
+
+    def test_hit_on_iron_skin_still_heals_in_full(self):
+        b = battle("饕餮", "范仲淹")
+        b.fighter("A").hp = 50000
+        b.fighter("B").inner["铁布衫"] = 2                          # 少挨 30%
+        round_of(b, "t1", "d1")
+        self.assertEqual(b.fighter("B").hp, 100000 - 2 * 28000)
+        self.assertEqual(b.fighter("A").hp, 130000)
+
+    def test_target_with_little_hp_left_still_heals_in_full(self):
+        b = battle("饕餮", "范仲淹")
+        b.fighter("A").hp = 50000
+        b.fighter("B").hp = 5000                                   # 第一下就打掉这条命，第二下落空
+        round_of(b, "t1", "d1")
+        self.assertTrue(b.fighter("B").defeated)
+        self.assertEqual(b.fighter("A").hp, 130000)
+
+    def test_drain_and_daowei_still_heal_what_landed(self):
+        # 究极吸取、道威打中时还是打掉多少回多少（雨晨还没定）
+        b = battle("武圣", "范仲淹")
+        b.fighter("A").hp = 10000
+        b.fighter("B").hp = 5000                                   # 80% 是 8 万，可是对手只剩 5000
+        round_of(b, "19", "d1")
+        self.assertEqual(b.fighter("A").hp, 10000 + 5000)
+        b = battle("范仲淹", "武圣")
+        b.fighter("A").hp = 50000
+        b.fighter("B").hp = 3000
+        b.apply_status(b.fighter("A"), "道威", 3, "A", force_body=True)
+        round_of(b, "0", "d2")                                     # 普通攻击 1 万，只打掉 3000
+        self.assertEqual(b.fighter("A").hp, 50000 + 3000)
+
     def test_out_of_reach(self):
         b = battle("饕餮", "范仲淹")
         b.fighter("A").hp = 50000

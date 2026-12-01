@@ -175,7 +175,7 @@ class Actions:
         if effect == "ultimate_drain":
             full = int(target.max_hp * self.drain_ratio(actor))
             dealt = self.apply_nonbasic_damage(actor, target, full, "究极吸取")
-            self.heal(actor, self.drain_heal_amount(full, dealt, hit=True), "究极吸取", over_cap=True)
+            self.heal(actor, self.drain_heal_amount(full, dealt, hit=True, effect=effect), "究极吸取", over_cap=True)
             return self.after_special(actor, spec)
         if effect == "xray":
             self.ray(actor, target, 5, "X光")       # 扣当前体力的 1/8，累计辐射 5 次；氪屏障、免疫辐射都挡；幻影不重复
@@ -229,9 +229,11 @@ class Actions:
             total, series, tally = 0, self.series_start(target), {"full": 0}
             for _ in range(2 * reps):
                 if self.series_over(target, series):
-                    break
+                    # 一个招只能打掉一个盾牌或一条命：这一下落空，对手不受，回血照算（雨晨 2026-11-30：打中也按全额回）
+                    tally["full"] += int(round(base * self.attack_multiplier(actor, spec)))
+                    continue
                 total += self.deal_skill_damage(actor, target, spec, base, 1, prechecked=True, tally=tally)
-            self.taotie_heal(actor, self.drain_heal_amount(tally["full"], total, hit=True))
+            self.taotie_heal(actor, self.drain_heal_amount(tally["full"], total, hit=True, effect=effect))
             for name, turns in spec["statuses"]:        # 燃烧饕餮牙：再加点燃
                 self.apply_status(target, name, self.duration(actor, spec, turns), actor.side)
             return self.after_special(actor, spec)
